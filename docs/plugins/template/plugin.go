@@ -1,6 +1,6 @@
 // Package main —— Avalon 插件参考实现 (模板).
 //
-// 实现 avalon-plugin/v1 契约 (HA-Contract docs/api/openapi/avalon-plugin-v1.yaml,
+// 实现 avalon-plugin/v1 契约 (MC-Contract docs/api/openapi/avalon-plugin-v1.yaml,
 // v1.2.0) 的插件侧最小完整服务: manifest 协商、双向 HMAC 签名、事件分发、
 // 可否决事件应答. 只用 Go 标准库, 整个目录可以原样拷到任何独立仓库编译.
 //

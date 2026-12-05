@@ -1,7 +1,7 @@
 // Command plugin-events 逐行打印 hub 注册的事件全集 (契约事件名的代码真相).
 //
 // 消费方:
-//   - HA-Contract scripts/check-avalon-plugin-event-drift.sh (三方一致性检查:
+//   - MC-Contract scripts/check-avalon-plugin-event-drift.sh (三方一致性检查:
 //     代码 / openapi / docs/plugins/EVENT-CATALOG.md 机器区块)
 //   - 人工排查事件漂移
 //

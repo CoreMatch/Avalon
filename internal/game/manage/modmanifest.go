@@ -1,7 +1,7 @@
 // Package manage 模组清单产生器.
 //
 // 契约依据: Cascade-Backend-v1 v1.3 "Room mod manifest"
-// (HA-Contract docs/dev/Cascade/Cascade-Backend-v1.md,
+// (MC-Contract docs/dev/Cascade/Cascade-Backend-v1.md,
 // docs/api/openapi/cascade-backend-v1.yaml). 为客户端模组装配
 // (RW-Mod-Injector, 其设计见 RW-Mod-Injector knowledge/0001) 提供
 // 本子服游戏内核模组集的只读清单与文件字节.

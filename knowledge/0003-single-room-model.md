@@ -70,7 +70,7 @@ by the author):
   snapshot room-code ownership → longest prefix → default backend),
   `/home/lnb/Desktop/HA/rw/Cascade/internal/backend/directory.go::validatePrefixes`
   (`validatePrefixes`, overlapping prefixes rejected).
-- Contract room facade: HA-Contract `docs/api/openapi/cascade-backend-v1.yaml`,
+- Contract room facade: MC-Contract `docs/api/openapi/cascade-backend-v1.yaml`,
   paths `/rooms` and `/rooms/{code}...` (v1.2.0).
 - Cost analysis: Cascade/Go alignment research notes (`CASCADE-GO-RESEARCH.md`):
   single-room vs multi-room listed as the largest structural gap (line 104);

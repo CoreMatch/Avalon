@@ -5,8 +5,8 @@
 <!--
 机器可读事件清单（一致性检查读取此区块，勿改格式/语言标签）：
 - 代码 <-> 本区块：internal/plugin/eventcatalog_test.go::TestEventCatalogDocInSync
-- 三方（代码/openapi/本区块）：HA-Contract scripts/check-avalon-plugin-event-drift.sh
-增删事件时必须同步更新本区块、下方表格与 HA-Contract 契约。
+- 三方（代码/openapi/本区块）：MC-Contract scripts/check-avalon-plugin-event-drift.sh
+增删事件时必须同步更新本区块、下方表格与 MC-Contract 契约。
 -->
 
 ```plugin-events
@@ -33,7 +33,7 @@ player.kicked
 | `occurredAt` | RFC3339 UTC 发出时刻 |
 | `server` | `{serverId, serverName, coreVersion}` |
 
-载荷的权威定义在契约（HA-Contract
+载荷的权威定义在契约（MC-Contract
 `docs/api/openapi/avalon-plugin-v1.yaml`）；Avalon 侧构造代码在
 `internal/plugin/event.go::buildRoomCreateEvent` 与
 `internal/plugin/eventv2.go::buildPlayerJoinEvent` 等（事件全集定义在

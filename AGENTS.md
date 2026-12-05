@@ -30,4 +30,4 @@
 - 代码引用用 `文件::符号` 锚点，不写行号；跨仓引用行标 [xref]。
 - knowledge 里指向本仓文件的锚点改动后必须跑校验（见下）。
 - 修改 `knowledge/*.md` 后在仓库根目录跑：
-  `bash /home/lnb/Desktop/HA/HA-Contract/scripts/check-knowledge-anchors.sh`。
+  `bash /home/lnb/Desktop/HA/MC-Contract/scripts/check-knowledge-anchors.sh`。

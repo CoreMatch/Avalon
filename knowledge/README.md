@@ -1,7 +1,7 @@
 # Avalon Knowledge Base
 
 ADR-style memos about Avalon's design and operations (migrated back from
-HA-Contract on 2026-11-07; this repository owns its own knowledge entries).
+MC-Contract on 2026-11-07; this repository owns its own knowledge entries).
 
 Division of labor (see root `AGENTS.md`): this directory records decisions
 and history (why something was decided, what was ruled out, how it changed);
@@ -24,5 +24,5 @@ other side leaves a one-line pointer.
 | [0011](./0011-map-distribution.md) | Map Distribution (Engine Streaming + Content Manifest) | Accepted |
 | [0012](./0012-lobby-boot-and-client-start-decoupling.md) | Lobby Boot and Client Start Decoupling (`cascadeLobby` / `clientStart`) | Accepted |
 
-Anchor checker: `bash /home/lnb/Desktop/HA/HA-Contract/scripts/check-knowledge-anchors.sh`
+Anchor checker: `bash /home/lnb/Desktop/HA/MC-Contract/scripts/check-knowledge-anchors.sh`
 (run from this repository's root).

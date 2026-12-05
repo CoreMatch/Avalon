@@ -2,7 +2,7 @@
 
 - **Status**: accepted (current-state record; supersedes the survey's open
   questions for what it covers)
-- **Contract**: HA-Contract `docs/api/openapi/avalon-plugin-v1.yaml`,
+- **Contract**: MC-Contract `docs/api/openapi/avalon-plugin-v1.yaml`,
   version 1.2.0 (three-tier event contract plus the three items v2
   originally deferred)
 - **Input**: `knowledge/0007-v2-extension-candidate-survey.md` (candidate
@@ -232,6 +232,6 @@ judgments) — none of these have interfaces, stubs, or config surface:
   `internal/net/gameserver/gameserver.go::ReceiveCommand`,
   `internal/net/gameserver/gameserver.go::Disconnect`
 - Contract: [xref]
-  `/home/lnb/Desktop/HA/HA-Contract/docs/api/openapi/avalon-plugin-v1.yaml (field: 1.2.0)`
+  `/home/lnb/Desktop/HA/MC-Contract/docs/api/openapi/avalon-plugin-v1.yaml (field: 1.2.0)`
 - Survey input: `knowledge/0007-v2-extension-candidate-survey.md`; v1
   baseline: `knowledge/0006-out-of-process-plugin-extension-points.md`

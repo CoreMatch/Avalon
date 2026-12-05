@@ -1,11 +1,11 @@
 package plugin
 
 // 事件目录一致性 (代码 <-> 文档机器区块):
-// 事件真相有三份 —— 本包代码 (eventv2.go::allEventNames)、HA-Contract
+// 事件真相有三份 —— 本包代码 (eventv2.go::allEventNames)、MC-Contract
 // openapi (avalon-plugin-v1.yaml 的 /events/* 路径)、开发者文档
 // (docs/plugins/EVENT-CATALOG.md 的 plugin-events 区块). 本测试守住
 // 代码 <-> 文档这一对 (两者都在本仓, Avalon CI 内即可执行);
-// 三方完整比对由 HA-Contract scripts/check-avalon-plugin-event-drift.sh
+// 三方完整比对由 MC-Contract scripts/check-avalon-plugin-event-drift.sh
 // 在双仓就绪的环境执行.
 //
 // 纪律 (Cascade 契约测试假绿教训): 任何一侧读不到 / 解析为空 / 条目数为 0

@@ -175,7 +175,7 @@ members`。**没有任何模组信息。**
   拿到后并入控制面。对外二选一：
   - 在 `RoomSummary` 增 `mods[]`（`GET /v1/rooms/{code}` 详情携带）；或
   - 新增 `GET /v1/rooms/{code}/mods` 专门端点（推荐，避免列表接口膨胀）。
-- **契约**：按项目硬约束，新增端点/字段须先在 HA-Contract 登记
+- **契约**：按项目硬约束，新增端点/字段须先在 MC-Contract 登记
   （`cascade-backend-v1.yaml` / Cascade-Backend-v1.md）并升版本、跑 drift，再动代码。
 
 ---

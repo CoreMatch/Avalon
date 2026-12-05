@@ -52,8 +52,8 @@ var allEventNames = []string{
 
 // EventNames 返回事件全集的副本. 供一致性检查使用
 // (scripts/plugin-events 打印器与 internal/plugin/eventcatalog_test.go):
-// 事件真相有三份 (本代码 / HA-Contract openapi / docs/plugins/EVENT-CATALOG
-// 机器区块), 由 HA-Contract scripts/check-avalon-plugin-event-drift.sh 三方比对.
+// 事件真相有三份 (本代码 / MC-Contract openapi / docs/plugins/EVENT-CATALOG
+// 机器区块), 由 MC-Contract scripts/check-avalon-plugin-event-drift.sh 三方比对.
 func EventNames() []string { return append([]string(nil), allEventNames...) }
 
 // vetoGrantEvents 是需要运营显式授权才可进入否决模式的事件.

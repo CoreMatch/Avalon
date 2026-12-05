@@ -2,7 +2,7 @@
 //
 // 有意修正（作者已批准，2026-11-04）: Go Server 作为 Cascade 的后端
 // (方案 B 单房间合规体, DECISIONS D-17~D-21). 契约权威文本在 Cascade 仓库
-// HA-Contract/Cascade-Backend-v1.md; 本包实现其中的后端侧:
+// MC-Contract/Cascade-Backend-v1.md; 本包实现其中的后端侧:
 //
 //   - 游戏端口 mTLS + 24 字节 CASC 前导 (preamble.go)
 //   - 会话状态机 PENDING/BOUND/CLOSED 与绑定前门控 (session.go)

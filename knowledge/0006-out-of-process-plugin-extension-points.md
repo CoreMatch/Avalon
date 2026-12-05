@@ -1,7 +1,7 @@
 # ADR-0006: Out-of-Process Plugin Extension Points (v1)
 
 - **Status**: accepted
-- **Contract**: HA-Contract `docs/api/openapi/avalon-plugin-v1.yaml`, version 1.0.0
+- **Contract**: MC-Contract `docs/api/openapi/avalon-plugin-v1.yaml`, version 1.0.0
   (registered before implementation, per the contract-first rule)
 - **Current docs**: usage documentation moved to `docs/plugins/` (developers)
   and `docs/OPERATIONS.md` §4 (operators); the contract yaml is authoritative
@@ -367,6 +367,6 @@ Context:
 
 - Singleton-room model: `knowledge/0003-single-room-model.md`
 - Contract registration:
-  `/home/lnb/Desktop/HA/HA-Contract/docs/api/openapi/avalon-plugin-v1.yaml (field: avalon-plugin/v1)`
+  `/home/lnb/Desktop/HA/MC-Contract/docs/api/openapi/avalon-plugin-v1.yaml (field: avalon-plugin/v1)`
 - Ecosystem survey (distribution lesson, isolation survey):
   `/home/lnb/Desktop/HA/rw/PLUGIN-SYSTEM-SURVEY-20261107.md`
