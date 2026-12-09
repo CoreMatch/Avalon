@@ -82,7 +82,7 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 		if con == nil {
 			return
 		}
-		if isAdmin(con, false) {
+		if isAdmin(con) {
 			con.Room().SyncFlag = args[0] == "on"
 			state := "启用"
 			if !con.Room().SyncFlag {
@@ -97,7 +97,7 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 		if con == nil {
 			return
 		}
-		if isAdmin(con, true) {
+		if isAdmin(con) {
 			conTg := findPlayerUUIDAll(con, args[0])
 			if conTg[0] != "" {
 				flag := false
@@ -127,7 +127,7 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 		if con == nil {
 			return
 		}
-		if isAdmin(con, true) {
+		if isAdmin(con) {
 			if con.Room().IsStartGame() && con.Room().StartGameTime()+600 < timeutil.ConcurrentSecond() {
 				sendMsg(con, "已经开局十分钟了 不能再BAN")
 				return
@@ -147,7 +147,7 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 		if con == nil {
 			return
 		}
-		if isAdmin(con, true) {
+		if isAdmin(con) {
 			if conTg := findPlayer(con, args[0]); conTg != nil {
 				con.Room().RelayKickData.Put("KICK"+conTg.PlayerRelay().UUID, math.MaxInt32)
 				con.Room().RelayKickData.Put("BAN"+conTg.IP(), math.MaxInt32)
@@ -162,7 +162,7 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 		if con == nil {
 			return
 		}
-		if isAdmin(con, true) {
+		if isAdmin(con) {
 			con.Room().AllMute = !con.Room().AllMute
 			state := "关闭"
 			if con.Room().AllMute {
@@ -181,18 +181,14 @@ func asRelay(param any) *realize.GameVersionRelay {
 	return con
 }
 
-// isAdmin 对应 private isAdmin(con, sendMsg = true)
-func isAdmin(con *realize.GameVersionRelay, sendMsgFlag bool) bool {
-	if con.Room() == nil || con.Room().Admin() == nil {
-		return false
+func isAdmin(con *realize.GameVersionRelay) bool {
+	if current := con.Room(); current != nil {
+		admin := current.Admin()
+		if admin != nil && admin.Name() == con.Name() && admin.RegisterPlayerId() == con.RegisterPlayerId() {
+			return true
+		}
 	}
-	admin := con.Room().Admin()
-	if admin.Name() == con.Name() && admin.RegisterPlayerId() == con.RegisterPlayerId() {
-		return true
-	}
-	if sendMsgFlag {
-		sendMsg(con, i18n("err.noAdmin"))
-	}
+	sendMsg(con, i18n("err.noAdmin"))
 	return false
 }
 

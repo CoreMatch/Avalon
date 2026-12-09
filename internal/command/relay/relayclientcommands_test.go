@@ -306,24 +306,28 @@ func TestRelayCmdSync(t *testing.T) {
 	}
 }
 
-// TestRelayCmdSyncNonAdminSilent 对应 sync 的 isAdmin(con, false):
-// 非房主使用时静默拒绝 (不发消息).
-func TestRelayCmdSyncNonAdminSilent(t *testing.T) {
+func TestRelayCmdSyncNonAdminGetsPrivateDenial(t *testing.T) {
 	installFakeProtocolProvider(t)
-	handler := installRelayCommand(t)
+	installRelayCommand(t)
 	RegisterRelayCommands(cmd.NewHandler(""))
 
-	host, _ := makeHost(t, "alice", "aabbcc")
+	host, hostWriter := makeHost(t, "alice", "aabbcc")
 	player, w := joinPlayer(t, host.Room(), "bob", "ddeeff", "127.0.0.2")
 	before := w.count()
+	hostBefore := hostWriter.count()
 
-	handler.HandleMessageWith(".sync off", player)
+	if err := player.HandlePlayerSlash("/avalon:sync off"); err != nil {
+		t.Fatal(err)
+	}
 
 	if !host.Room().SyncFlag {
 		t.Fatal("非房主不应改动 SyncFlag")
 	}
-	if msgs := w.messagesAfter(before); len(msgs) != 0 {
-		t.Fatalf("isAdmin(_, false) 不应发消息: %v", msgs)
+	if msgs := w.messagesAfter(before); len(msgs) != 1 || msgs[0] != "err.noAdmin" {
+		t.Fatalf("expected one private permission error, received %v", msgs)
+	}
+	if msgs := hostWriter.messagesAfter(hostBefore); len(msgs) != 0 {
+		t.Fatalf("permission reply reached the host: %v", msgs)
 	}
 }
 
