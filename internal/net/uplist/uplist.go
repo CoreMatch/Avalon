@@ -141,22 +141,22 @@ func NewUpList() *UpList {
 
 // --- 注册入口 ---
 
-// 有意修正（作者已批准，2026-11-04, DECISIONS D-22）: 自报总开关.
-//
-// 背景: Cascade 边缘代理模式下曾提议"启用 Cascade 即自动关停自报, presence
-// 由 Cascade 统一向 HRPAuth 注册". 核实 (/tmp/cascade-ro @ f94f511) 后作者
-// 改判: (1) Cascade 的 HA presence 注册的是服务发现/转发信息, 与玩家在
-// 游戏内看到的服务器列表无关; (2) Cascade 没有向 RW 官方列表服
-// (gs1/gs4 masterserver) 上报的能力. 因此本开关与 cascadeEnable 解耦,
-// 默认保持自报; 关闭后端自报的前提是有人以 Cascade 公网地址向 RW 官方
-// 列表接管上报, 届时再由作者决定改默认值.
+const disabledMsg = "UPLIST self-registration is disabled by uplistEnable=false."
 
-// disabledMsg 自报被关闭时各入口 (控制台命令/客户端命令) 的统一提示
-const disabledMsg = "UPLIST 自报已按配置关闭 (uplistEnable=false); RW 官方列表上报由 Cascade 侧以公网地址接管后才会改默认值 (DECISIONS D-22)"
+func publicationDelegated() bool {
+	return global.Config.EffectiveExternalRoomAccess() != "disabled"
+}
 
-// enabled 报告 UPLIST 自报是否启用 (config uplistEnable, 默认 true).
-// 运行时读取, 与 cascadeEnable 无关.
-func enabled() bool { return global.Config.UplistEnable }
+func unavailableMessage() string {
+	if publicationDelegated() {
+		return "Cascade manages multiplayer publication for this room."
+	}
+	return disabledMsg
+}
+
+func enabled() bool {
+	return global.Config.UplistEnable && !publicationDelegated()
+}
 
 // RegisterCommands 对应上游 registerCoreCommands(handler):
 // 移除旧命令 upserverlist/upserverlistnew 后注册 uplist 命令.
@@ -180,7 +180,7 @@ func RegisterCommands(h *cmd.Handler) {
 		// help 与未知子命令提示不受影响. AutoUpList 的自动上架经
 		// "uplist add" 命令进入, 同样在此被拦下.
 		if len(args) > 0 && args[0] != "help" && !enabled() {
-			print(disabledMsg)
+			print(unavailableMessage())
 			return
 		}
 
@@ -201,10 +201,10 @@ func RegisterCommands(h *cmd.Handler) {
 			case "help":
 				print(tr("uplist.help"))
 			default:
-				print("Check UpList Command ! use 'uplist help'")
+				print("Check UpList Command ! use '/uplist help'")
 			}
 		} else {
-			print("Check UpList Command ! use 'uplist help'")
+			print("Check UpList Command ! use '/uplist help'")
 		}
 	})
 }
@@ -221,7 +221,7 @@ func RegisterClientCommands(h *cmd.Handler) {
 			return
 		}
 		if !enabled() { // DECISIONS D-22 自报总开关
-			_ = p.SendSystemMessage(disabledMsg)
+			_ = p.SendSystemMessage(unavailableMessage())
 			return
 		}
 		u := Default()
@@ -251,7 +251,7 @@ func RegisterClientCommands(h *cmd.Handler) {
 			return
 		}
 		if !enabled() { // DECISIONS D-22 自报总开关
-			_ = p.SendSystemMessage(disabledMsg)
+			_ = p.SendSystemMessage(unavailableMessage())
 			return
 		}
 		u := Default()
@@ -311,10 +311,10 @@ func tr(key string, params ...any) string {
 // 上游经 plugin.loadLang 写入 Data.i18NBundleMap; Go 版直接写全局语言包.
 func addLang() {
 	langs := map[string]string{
-		"CN": "[uplist add] 服务器上传到列表 显示配置文件端口\n[uplist add (port)] 服务器上传到列表 服务器运行配置文件端口 显示自定义端口\n[uplist update] 立刻更新列表服务器信息\n[uplist remove] 取消服务器上传列表\n[uplist help] 获取帮助",
-		"EN": "[uplist add] Server upload to list Show profile port\n[uplist add (port)] Server upload to list Server running profile port Display custom port\n[uplist update] Update list server information immediately\n[uplist remove] Cancel server upload list\n[uplist help] Get Help",
-		"HK": "[uplist add] 服务器上传到列表 显示配置文件端口\n[uplist add (port)] 服务器上传到列表 服务器运行配置文件端口 显示自定义端口\n[uplist update] 立刻更新列表服务器信息\n[uplist remove] 取消服务器上传列表\n[uplist help] 获取帮助",
-		"RU": "[uplist add] Загрузка сервера в список Показать порт профиля\n[uplist add (port)] Загрузка сервера в список Порт запущенного профиля сервера Показать пользовательские порты\n[uplist update] Немедленное обновление информации сервера списка\n[uplist remove] Отмена загрузки сервера в список\n[uplist help] Получить помощь",
+		"CN": "[/uplist add] 服务器上传到列表 显示配置文件端口\n[/uplist add (port)] 服务器上传到列表 服务器运行配置文件端口 显示自定义端口\n[/uplist update] 立刻更新列表服务器信息\n[/uplist remove] 取消服务器上传列表\n[/uplist help] 获取帮助",
+		"EN": "[/uplist add] Server upload to list Show profile port\n[/uplist add (port)] Server upload to list Server running profile port Display custom port\n[/uplist update] Update list server information immediately\n[/uplist remove] Cancel server upload list\n[/uplist help] Get Help",
+		"HK": "[/uplist add] 服务器上传到列表 显示配置文件端口\n[/uplist add (port)] 服务器上传到列表 服务器运行配置文件端口 显示自定义端口\n[/uplist update] 立刻更新列表服务器信息\n[/uplist remove] 取消服务器上传列表\n[/uplist help] 获取帮助",
+		"RU": "[/uplist add] Загрузка сервера в список Показать порт профиля\n[/uplist add (port)] Загрузка сервера в список Порт запущенного профиля сервера Показать пользовательские порты\n[/uplist update] Немедленное обновление информации сервера списка\n[/uplist remove] Отмена загрузки сервера в список\n[/uplist help] Получить помощь",
 	}
 	for lang, text := range langs {
 		if bundle, ok := global.I18NBundleMap[lang]; ok && bundle != nil {
@@ -450,6 +450,10 @@ func base64Field(json map[string]any, key string) string {
 
 // add 对应上游 add(log, port = "")
 func (u *UpList) add(print func(string), port string) {
+	if !enabled() {
+		print(unavailableMessage())
+		return
+	}
 	if u.isUpServerList() {
 		print("Already on the list")
 		return
@@ -467,6 +471,10 @@ func (u *UpList) add(print func(string), port string) {
 // uplist 对应上游 uplist(print): 替换 addData/openData 占位符并推送两个列表服务器,
 // 成功后挂 50s 周期的 CustomUpServerListTask.
 func (u *UpList) uplist(print func(string)) {
+	if !enabled() {
+		print(unavailableMessage())
+		return
+	}
 	addData0, serverID := u.buildAddData()
 
 	log.Debug(addData0)
@@ -528,6 +536,10 @@ func (u *UpList) buildAddData() (addData0 string, serverID string) {
 
 // update 对应上游 update(): 替换 updateData 占位符并推送两个列表服务器
 func (u *UpList) update() {
+	if publicationDelegated() {
+		u.remove(func(string) {})
+		return
+	}
 	u.mu.Lock()
 	updateData := u.updateData
 	port := u.port

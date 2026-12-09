@@ -152,7 +152,7 @@ func TestAddLang(t *testing.T) {
 	RegisterCommands(cmd.NewHandler(""))
 
 	for _, lang := range []string{"CN", "EN", "HK", "RU"} {
-		if got := global.I18NBundleMap[lang].GetInput("uplist.help"); !strings.Contains(got, "[uplist add]") {
+		if got := global.I18NBundleMap[lang].GetInput("uplist.help"); !strings.Contains(got, "[/uplist add]") {
 			t.Errorf("%s 语言包缺少 uplist.help: %q", lang, got)
 		}
 	}
@@ -172,12 +172,12 @@ func TestUpListCommandDispatch(t *testing.T) {
 	}
 
 	// help 走 i18n (addLang 注入的英文帮助文本)
-	if got := run("uplist help"); !strings.Contains(got, "[uplist add]") {
+	if got := run("uplist help"); !strings.Contains(got, "[/uplist add]") {
 		t.Fatalf("uplist help = %q", got)
 	}
 	// 无参与未知子命令给出同款提示 (照搬上游文案)
 	for _, line := range []string{"uplist", "uplist foo"} {
-		if got := run(line); got != "Check UpList Command ! use 'uplist help'" {
+		if got := run(line); got != "Check UpList Command ! use '/uplist help'" {
 			t.Fatalf("%s = %q", line, got)
 		}
 	}
@@ -727,7 +727,7 @@ func TestUplistDisabledGate(t *testing.T) {
 			t.Fatalf("%s 应给出关闭提示: %q", line, got)
 		}
 	}
-	if got := run("uplist help"); !strings.Contains(got, "[uplist add]") {
+	if got := run("uplist help"); !strings.Contains(got, "[/uplist add]") {
 		t.Fatalf("关闭自报不应影响 help: %q", got)
 	}
 	if n := len(coreHTTP.recorded()) + len(rwHTTP.recorded()); n != 0 {
@@ -834,4 +834,22 @@ func TestUplistConsoleAddEnabled(t *testing.T) {
 	h.HandleMessageWith("uplist add", func(string) {})
 
 	waitFor(t, "控制台 add 上架", func() bool { return u.getUplistFlag() == 1 })
+}
+
+func TestDelegatedRoomSuppressesAvalonSelfRegistration(t *testing.T) {
+	prior := global.Config
+	t.Cleanup(func() { global.Config = prior })
+	global.Config.CascadeEnable = true
+	global.Config.UplistEnable = true
+	global.Config.CascadeExternalRoomAccess = true
+	for _, mode := range []string{"", "code-only", "code-and-lobby"} {
+		global.Config.CascadeRoomExternalAccess = mode
+		if enabled() {
+			t.Fatalf("mode %q did not suppress self-registration", mode)
+		}
+	}
+	global.Config.CascadeRoomExternalAccess = "disabled"
+	if !enabled() {
+		t.Fatal("room override did not restore Avalon self-registration")
+	}
 }
