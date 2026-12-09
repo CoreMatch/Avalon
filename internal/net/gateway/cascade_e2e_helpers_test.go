@@ -177,7 +177,7 @@ func copyTree(src, dst string) error {
 }
 
 // writeCascadeConfig 写 Cascade 的 config.yaml
-func writeCascadeConfig(t *testing.T, dir string, km *keyMaterial, controlURL, gameAddr string, cascadeGamePort, cascadeHTTPPort int) {
+func writeCascadeConfig(t *testing.T, dir string, km *keyMaterial, controlURL, gameAddr string, cascadeGamePort, cascadeHTTPPort int, publicationConfig string) {
 	t.Helper()
 	cfg := fmt.Sprintf(`version: 2
 game_listen_addr: "127.0.0.1:%d"
@@ -199,7 +199,7 @@ room_snapshot_interval_sec: 1
 pending_session_timeout_sec: 5
 `, cascadeGamePort, cascadeHTTPPort, controlURL, gameAddr,
 		km.proxyKeyPath, km.clientCert, km.clientKey, km.caPath)
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg+publicationConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

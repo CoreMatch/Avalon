@@ -15,16 +15,23 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/binary"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
 	"math/big"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/CoreMatch/Avalon/internal/data/global"
+	"github.com/CoreMatch/Avalon/internal/net/gateway"
 )
 
 // --- 密钥材料生成 ---
@@ -286,6 +293,31 @@ func TestCascadeRealProxyE2E(t *testing.T) {
 	cascadeGamePort := freePort(t)
 	cascadeHTTPPort := freePort(t)
 
+	codePort, lobbyPort := freePort(t), freePort(t)
+	priorCore, priorServer := global.Config, global.ConfigServer
+	t.Cleanup(func() {
+		global.Config, global.ConfigServer = priorCore, priorServer
+	})
+	global.Config.CascadeEnable = true
+	global.Config.CascadeExternalRoomAccess = true
+	global.Config.CascadeRoomExternalAccess = "code-and-lobby"
+	global.ConfigServer.MaxPlayer = 10
+	codeTarget := fmt.Sprintf("127.0.0.1:%d", codePort)
+	lobbyTarget := fmt.Sprintf("127.0.0.1:%d", lobbyPort)
+	const publishedCode = "E2EROOM"
+	adapter := newE2EPublicationAdapter(t, publishedCode, codeTarget, lobbyTarget)
+	defer adapter.Close()
+	publicationConfig := fmt.Sprintf(`public_game_host: "127.0.0.1"
+publication:
+  base_url: "%s"
+  token: "e2e-publication-token"
+  rooms:
+    - backend_id: "avalon-e2e"
+      room_code: "GW01"
+      code_port: %d
+      lobby_port: %d
+`, adapter.URL, codePort, lobbyPort)
+
 	// --- 1. 起 Go 后端 (helper 引擎 + 网关) ---
 	backend, gw, stopBackend := startGoBackend(t, java, jar, km, gamePort, controlPort)
 	defer stopBackend()
@@ -297,7 +329,7 @@ func TestCascadeRealProxyE2E(t *testing.T) {
 	// --- 2. 写 Cascade 配置并启动 ---
 	cascadeDir := t.TempDir()
 	copyCascadeMigrations(t, cascadeDir)
-	writeCascadeConfig(t, cascadeDir, km, controlURL, gameAddr, cascadeGamePort, cascadeHTTPPort)
+	writeCascadeConfig(t, cascadeDir, km, controlURL, gameAddr, cascadeGamePort, cascadeHTTPPort, publicationConfig)
 	cascadeCmd := exec.Command(cascadeBin)
 	cascadeCmd.Dir = cascadeDir
 	cascadeLog := filepath.Join(cascadeDir, "cascade.log")
@@ -324,56 +356,118 @@ func TestCascadeRealProxyE2E(t *testing.T) {
 	// 等 Cascade 把后端探测为健康
 	waitCascadeReady(t, cascadeHTTPPort, 30*time.Second)
 
-	// --- 3. 假客户端连 Cascade, 走完整链路 ---
-	const roomCode = "GW01"
-	conn, err := net.Dial("tcp", cascadeGameAddr)
-	if err != nil {
-		t.Fatalf("连 Cascade: %v", err)
-	}
-	defer conn.Close()
+	verifyProxyBind(t, gw, cascadeGameAddr, "GW01", "0011223344556677")
+	waitForE2EPublication(t, cascadeHTTPPort, publishedCode)
 
-	// 3a. Preregister(160) 带房间码 -> 期望引擎回 161
-	if _, err := conn.Write(rwFrame(160, preregisterBody(roomCode))); err != nil {
-		t.Fatal(err)
-	}
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-	typeInt, body := readFrame(t, conn)
-	if typeInt != 161 {
-		t.Fatalf("期望 Preregister 应答 (161), 得到 %d (%d 字节)", typeInt, len(body))
-	}
-	t.Logf("[E2E] 客户端经 Cascade 收到引擎 Preregister 应答 (161), %d 字节 —— 房间码路由+转发生效", len(body))
+	// These pure TCP test clients exercise the two public routes with the real
+	// processes. The local adapter stands in for stock-client resolution.
+	verifyProxyBind(t, gw, codeTarget, "", "0021223344556677")
+	verifyProxyBind(t, gw, lobbyTarget, "", "0031223344556677")
+	runRealGameToSettlement(t, backend)
+}
 
-	// 3b. RegisterPlayer(110) -> Cascade 绑定身份后转发引擎
-	const playerUUID = "0011223344556677"
-	if _, err := conn.Write(rwFrame(110, registerBody("E2EPlayer", playerUUID))); err != nil {
-		t.Fatal(err)
-	}
+func newE2EPublicationAdapter(t *testing.T, code, codeTarget, lobbyTarget string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer e2e-publication-token" {
+			http.Error(w, "unexpected authorization", http.StatusForbidden)
+			return
+		}
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodPut {
+			http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
+			return
+		}
+		var request struct {
+			BackendID     string    `json:"backendId"`
+			RoomCode      string    `json:"roomCode"`
+			RoomCreatedAt time.Time `json:"roomCreatedAt"`
+			CodeTarget    string    `json:"codeTarget"`
+			LobbyTarget   string    `json:"lobbyTarget"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		if request.BackendID != "avalon-e2e" || request.RoomCode != "GW01" || request.RoomCreatedAt.IsZero() ||
+			request.CodeTarget != codeTarget || request.LobbyTarget != lobbyTarget {
+			t.Errorf("unexpected publication request: %+v", request)
+			http.Error(w, "unexpected publication request", http.StatusConflict)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"directJoinCode": code, "listed": true, "expiresAt": time.Now().Add(25 * time.Second),
+				"roomCreatedAt": request.RoomCreatedAt,
+			},
+		})
+	}))
+}
 
-	// 立即读一帧诊断: 绑定失败时 Cascade 会回 KICK(150) 带原因
-	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
-	diagType, diagBody := readFrame(t, conn)
-	t.Logf("[E2E] RegisterPlayer 后首帧: 类型=%d %d 字节 %q", diagType, len(diagBody), string(diagBody))
-
-	// 等 Go 侧会话被绑定 (身份链路)
-	deadline := time.Now().Add(20 * time.Second)
-	bound := false
-	for time.Now().Before(deadline) && !bound {
-		for _, id := range gw.Registry().IDs() {
-			if s := gw.Registry().Get(id); s != nil && s.PlayerID() == playerUUID {
-				bound = true
+func waitForE2EPublication(t *testing.T, port int, code string) {
+	t.Helper()
+	client := &http.Client{Timeout: time.Second}
+	endpoint := fmt.Sprintf("http://127.0.0.1:%d/api/rooms", port)
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(endpoint)
+		if err == nil {
+			var listing struct {
+				Rooms []struct {
+					Code       string `json:"code"`
+					DirectJoin string `json:"directJoinCode"`
+					Listed     bool   `json:"multiplayerListed"`
+				} `json:"rooms"`
+			}
+			decodeErr := json.NewDecoder(resp.Body).Decode(&listing)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK && decodeErr == nil {
+				for _, published := range listing.Rooms {
+					if published.Code == "GW01" && published.DirectJoin == code && published.Listed {
+						return
+					}
+				}
 			}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if !bound {
-		t.Fatal("身份未在限期内绑定 (会话未出现该玩家 UUID)")
+	t.Fatal("Cascade never published both entries for the room")
+}
+
+func verifyProxyBind(t *testing.T, gw *gateway.Gateway, target, query, playerUUID string) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", target, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("[E2E] 身份绑定成功: 会话已关联玩家 UUID %s", playerUUID)
+	defer conn.Close()
 
-	// --- 4. 同一后端真实开局到结算 ---
-	runRealGameToSettlement(t, backend)
-
-	_ = backend
+	if _, err := conn.Write(rwFrame(160, preregisterBody(query))); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
+	typeInt, body := readFrame(t, conn)
+	if typeInt != 161 {
+		t.Fatalf("entry %s returned frame %d during preregistration: %q", target, typeInt, body)
+	}
+	if _, err := conn.Write(rwFrame(110, registerBody("E2EPlayer", playerUUID))); err != nil {
+		t.Fatal(err)
+	}
+	responseType, responseBody := readFrame(t, conn)
+	for _, id := range gw.Registry().IDs() {
+		if session := gw.Registry().Get(id); session != nil && session.PlayerID() == playerUUID {
+			t.Logf("entry %s bound player %s and forwarded registration to the helper (frame %d)", target, playerUUID, responseType)
+			if responseType == 150 && !strings.Contains(string(responseBody), "core units") {
+				t.Fatalf("unexpected engine rejection for entry %s: %q", target, responseBody)
+			}
+			return
+		}
+	}
+	t.Fatalf("entry %s did not bind player %s: frame %d, %q", target, playerUUID, responseType, responseBody)
 }
 
 // tail 取末尾 n 字节
