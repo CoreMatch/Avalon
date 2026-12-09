@@ -286,6 +286,30 @@ func TestStartChainAttachesConfiguredBackend(t *testing.T) {
 	global.CloseServerHook()
 }
 
+func TestShutdownPreservesConfigPreparedForNextStart(t *testing.T) {
+	setupBase(t)
+	seedSettings(t)
+	cfg := bean.NewCoreConfig()
+	cfg.GameHelperPath = writeFakeHelper(t)
+	bean.SaveCoreConfig(cfg)
+
+	runtime := New(global.MainParameters{})
+	if err := runtime.Start(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.CommandCutover = true
+	cfg.DirectChatSignInURL = "https://auth.example.net/register"
+	cfg.DefStartCommand = "/start"
+	bean.SaveCoreConfig(cfg)
+	global.CloseServerHook()
+
+	got := bean.StringToCoreConfig()
+	if !got.CommandCutover || got.DirectChatSignInURL != cfg.DirectChatSignInURL ||
+		got.DefStartCommand != cfg.DefStartCommand || got.GameHelperPath != cfg.GameHelperPath {
+		t.Fatal("shutdown replaced the configuration prepared for the next start")
+	}
+}
+
 // TestStartChainKeepsDefaultBackend 不配置时启动链必须保持无后端
 //
 // 这是"不配置就与加这个特性之前完全一致"的回归保障.

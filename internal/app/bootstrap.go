@@ -2,7 +2,9 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
+	"os"
 
 	"github.com/CoreMatch/Avalon/internal/command"
 	"github.com/CoreMatch/Avalon/internal/data/bean"
@@ -61,6 +63,8 @@ func (r *Runtime) Start() error {
 	log.Clog("Load ing...")
 
 	global.Config = bean.StringToCoreConfig()
+	coreConfigFile := bean.CoreConfigFile()
+	startupConfig, _ := coreConfigFile.ReadFileBytes()
 	global.ConfigServer = bean.StringToServerConfig()
 	global.ConfigRelay = bean.StringToRelayConfig()
 
@@ -102,8 +106,16 @@ func (r *Runtime) Start() error {
 	// 钩子末尾 (helper 已退出) 由 Go 最后写回配置, 保住两侧字段集并集.
 	prevHook := global.CloseServerHook
 	global.CloseServerHook = func() {
+		// Capture operator edits before the helper writes its own copy on exit.
+		pendingConfig, err := coreConfigFile.ReadFileBytes()
 		prevHook()
-		bean.SaveCoreConfig(global.Config)
+		if err == nil && !bytes.Equal(pendingConfig, startupConfig) {
+			if err := os.WriteFile(coreConfigFile.Path, pendingConfig, 0o644); err != nil {
+				log.Errorf("Config", "could not preserve the updated core configuration: {0}", err)
+			}
+		} else {
+			bean.SaveCoreConfig(global.Config)
+		}
 		bean.SaveServerConfig(global.ConfigServer)
 	}
 
