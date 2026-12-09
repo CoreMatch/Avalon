@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/log"
@@ -18,6 +19,9 @@ type CoreConfig struct {
 
 	NoteEnglish string `json:"noteEnglish"`
 	NoteChina   string `json:"noteChina"`
+
+	// CommandCutover enables slash-only textual commands and the matching Cascade handshake.
+	CommandCutover bool `json:"commandCutover,omitempty"`
 
 	// DefStartCommand 默认启动命令
 	DefStartCommand string `json:"defStartCommand"`
@@ -161,7 +165,7 @@ func NewCoreConfig() CoreConfig {
 		NoteEnglish: "Different protocols use different configuration files, please go to the corresponding file ConfigServer/ConfigRelay",
 		NoteChina:   "不同协议使用的配置文件不同, 请自行前往对应文件 ConfigServer/ConfigRelay",
 
-		DefStartCommand: "start",
+		DefStartCommand: "/start",
 		Log:             "WARN",
 
 		Port:         5123,
@@ -234,6 +238,14 @@ func (c CoreConfig) EffectiveExternalRoomAccess() string {
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
 // 避免带着错误语义运行.
 func ValidateCoreConfig(c CoreConfig) error {
+	if c.CommandCutover {
+		if c.DirectChatSignInURL == "" {
+			return fmt.Errorf("directChatSignInURL is required in command cutover mode")
+		}
+		if c.DefStartCommand != "" && !strings.HasPrefix(c.DefStartCommand, "/") {
+			return fmt.Errorf("defStartCommand must begin with / in command cutover mode")
+		}
+	}
 	if c.DirectChatSignInURL != "" {
 		entry, err := url.Parse(c.DirectChatSignInURL)
 		if err != nil || (entry.Scheme != "https" && entry.Scheme != "http") || entry.Hostname() == "" || entry.User != nil {

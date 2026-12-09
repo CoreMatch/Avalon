@@ -193,9 +193,11 @@ func (r *Runtime) Start() error {
 	r.Events.ServerLoad()
 
 	// 默认直接启动服务器
-	resp := global.ServerCommand.HandleMessageWith(global.Config.DefStartCommand, global.DefPrint)
-	if resp != nil && resp.Type != cmd.NoCommand && resp.Type != cmd.Valid {
-		log.Clog(tr("server.start.defCommand"))
+	if line := global.Config.DefStartCommand; line != "" {
+		resp := global.HandleServerLine(line, global.DefPrint)
+		if resp != nil && resp.Type != cmd.NoCommand && resp.Type != cmd.Valid {
+			log.Clog(tr("server.start.defCommand"))
+		}
 	}
 
 	// 对应 Threads.newThreadCoreNet { if (Data.config.webPort != 0) { ... } }

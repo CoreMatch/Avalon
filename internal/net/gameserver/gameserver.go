@@ -480,7 +480,7 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 
 	// Msg Command: 以 . - _ 开头的消息转给客户端命令系统
 	var response *cmd.CommandResponse
-	if strings.HasPrefix(message, ".") || strings.HasPrefix(message, "-") || strings.HasPrefix(message, "_") {
+	if !global.Config.CommandCutover && (strings.HasPrefix(message, ".") || strings.HasPrefix(message, "-") || strings.HasPrefix(message, "_")) {
 		strEnd := len(message)
 		if strEnd > 3 {
 			strEnd = 3

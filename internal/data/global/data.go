@@ -2,6 +2,7 @@
 package global
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/CoreMatch/Avalon/internal/data/bean"
@@ -60,6 +61,14 @@ var (
 	// PingCommand Ping 命令
 	PingCommand = command.NewHandler("")
 )
+
+// HandleServerLine is the entry point for textual operator commands.
+func HandleServerLine(line string, reply func(string)) *command.CommandResponse {
+	if Config.CommandCutover || strings.HasPrefix(line, "/") {
+		return ServerCommand.HandleOperatorSlash(line, reply)
+	}
+	return ServerCommand.HandleMessageWith(line, reply)
+}
 
 // 配置与全局状态
 var (

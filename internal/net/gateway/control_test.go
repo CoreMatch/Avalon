@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/room"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/file/plugindata"
+	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 )
 
 // --- TLS/密钥夹具 ---
@@ -485,4 +487,43 @@ func TestRoomJoinEligibilityUsesCurrentPlayerPolicy(t *testing.T) {
 	global.ConfigServer.Passwd = ""
 	global.Config.CascadeHideRoom = true
 	check("allowed", "Player", false)
+}
+
+func TestCommandCutoverRequiresMatchingCatalogOnIdentityBind(t *testing.T) {
+	gw, _, _, signer := controlFixture(t)
+	gw.cfg.CommandCutover = true
+	gw.SetReady(true)
+	router := gw.controlRouter()
+	health := httptest.NewRecorder()
+	router.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/v1/health", nil))
+	if health.Code != http.StatusOK || !bytes.Contains(health.Body.Bytes(), []byte(cmd.PlayerCatalogDigest)) {
+		t.Fatalf("cutover readiness gave %d %s", health.Code, health.Body.String())
+	}
+
+	session := gw.Registry().Register("11111111-1111-4111-8111-111111111111", nil)
+	now := time.Now()
+	token := signer.sign(t, "backend-t", session.ID, "player", "catalog", now.Unix(), now.Add(30*time.Second).Unix())
+	path := "/v1/sessions/" + session.ID + "/identity"
+	for _, attempt := range []struct {
+		digest string
+		status int
+	}{
+		{"", http.StatusBadRequest},
+		{"different", http.StatusBadRequest},
+		{cmd.PlayerCatalogDigest, http.StatusNoContent},
+	} {
+		body, err := json.Marshal(identityRequest{Token: token, PlayerCommandCatalog: attempt.digest})
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPut, path, bytes.NewReader(body))
+		router.ServeHTTP(response, request)
+		if response.Code != attempt.status {
+			t.Fatalf("bind with catalog %q gave %d, want %d", attempt.digest, response.Code, attempt.status)
+		}
+	}
+	if session.State() != StateBound {
+		t.Fatal("matching catalog did not bind the session")
+	}
 }

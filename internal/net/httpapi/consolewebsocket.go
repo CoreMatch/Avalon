@@ -188,7 +188,7 @@ func (h *consoleWsHandler) OnMessage(_ *nethttp.StartWebSocket, conn nethttp.Con
 	case "runCommand":
 		// 对应上游: Data.SERVER_COMMAND.handleMessage(json.getString("runCommand"), Data.defPrint)
 		command, _ := m["runCommand"].(string)
-		global.ServerCommand.HandleMessageWith(command, global.DefPrint)
+		global.HandleServerLine(command, global.DefPrint)
 	}
 }
 

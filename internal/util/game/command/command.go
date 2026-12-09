@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// PlayerCatalogDigest is verified against MC-Contract's player command catalog in CI.
+const PlayerCatalogDigest = "456baf3198dc32b417c770903793867c55c1e63889e71c04b4368408a174833e"
+
 // ResponseType 命令状态
 type ResponseType int
 
@@ -94,6 +97,18 @@ func (h *Handler) HandlePlayerSlash(message string, params any) *CommandResponse
 		name = command
 	}
 	if !playerCommandName.MatchString(name) || h == nil {
+		return &CommandResponse{Type: UnknownCommand}
+	}
+	return h.run(name, arguments, params)
+}
+
+// HandleOperatorSlash runs slash-prefixed commands on the local operator dispatcher.
+func (h *Handler) HandleOperatorSlash(line string, params any) *CommandResponse {
+	if !strings.HasPrefix(line, "/") {
+		return &CommandResponse{Type: UnknownCommand}
+	}
+	name, arguments := splitCommand(line[1:], " \t")
+	if !playerCommandName.MatchString(name) {
 		return &CommandResponse{Type: UnknownCommand}
 	}
 	return h.run(name, arguments, params)

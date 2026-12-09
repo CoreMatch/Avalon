@@ -25,6 +25,8 @@ type Config struct {
 	// RoomCode 对 Cascade 暴露的唯一房间码 (已含空值回落)
 	RoomCode string
 
+	CommandCutover bool
+
 	// TrustMode 信任档位 (open/ip/pinned, DECISIONS D-24)
 	TrustMode TrustMode
 	// TrustedIPs 来源白名单 (ip 档必填; pinned 档可空 = 不做 IP 约束)

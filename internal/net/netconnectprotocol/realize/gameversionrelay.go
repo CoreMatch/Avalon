@@ -427,7 +427,7 @@ func (g *GameVersionRelay) ReceiveChat(p *packet.Packet) error {
 
 	g.playerRelay.SetLastSentMessage(message)
 
-	if strings.HasPrefix(message, ".") || strings.HasPrefix(message, "-") {
+	if !global.Config.CommandCutover && (strings.HasPrefix(message, ".") || strings.HasPrefix(message, "-")) {
 		response := global.RelayCommand.HandleMessageWith(message, g)
 		// 上游 `?: return@command`: Go 的 HandleMessageWith 恒返回非 nil,
 		// NoCommand 分支与上游 null 分支的可观察行为一致 (忽略).

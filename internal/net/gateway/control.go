@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 )
 
@@ -127,10 +128,18 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, CodeBackendNotReady, "external game helper is not ready")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{
-		"backendId": g.cfg.BackendID,
-		"status":    "ready",
-	})
+	response := map[string]string{"backendId": g.cfg.BackendID, "status": "ready"}
+	if catalog := g.playerCommandCatalog(); catalog != "" {
+		response["playerCommandCatalog"] = catalog
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (g *Gateway) playerCommandCatalog() string {
+	if g.cfg.CommandCutover {
+		return cmd.PlayerCatalogDigest
+	}
+	return ""
 }
 
 func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
@@ -148,7 +157,8 @@ func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
 
 // identityRequest PUT /v1/sessions/{sessionID}/identity 请求体
 type identityRequest struct {
-	Token string `json:"token"`
+	Token                string `json:"token"`
+	PlayerCommandCatalog string `json:"playerCommandCatalog,omitempty"`
 }
 
 // handleIdentity 契约 "Session state machine" 的绑定点 (:45-59, :99-101):
@@ -168,6 +178,11 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Token == "" {
 		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "token is required")
+		return
+	}
+
+	if req.PlayerCommandCatalog != g.playerCommandCatalog() {
+		writeErr(w, http.StatusBadRequest, CodeSessionIdentityInvalid, "incompatible player command catalog")
 		return
 	}
 

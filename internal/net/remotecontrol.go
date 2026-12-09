@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/CoreMatch/Avalon/internal/data/global"
 	gameio "github.com/CoreMatch/Avalon/internal/io"
 	"github.com/CoreMatch/Avalon/internal/io/packet"
 	"github.com/CoreMatch/Avalon/internal/net/core"
@@ -46,7 +47,7 @@ func NewStartRemoteControl(protocolProvider core.IProtocolProvider) *StartRemote
 	return &StartRemoteControl{
 		protocolProvider: protocolProvider,
 		rconPasswd:       func() string { return "" },
-		cmdHandler:       func(cmd string) {},
+		cmdHandler:       func(line string) { global.HandleServerLine(line, global.DefPrint) },
 		conns:            make(map[*core.Channel]struct{}),
 	}
 }

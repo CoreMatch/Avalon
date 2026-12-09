@@ -1,7 +1,9 @@
 package app
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -20,6 +22,9 @@ func TestPlayerCommandCatalog(t *testing.T) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if digest := fmt.Sprintf("%x", sha256.Sum256(data)); digest != cmd.PlayerCatalogDigest {
+		t.Fatalf("compiled command catalog digest = %s, shared catalog digest = %s", cmd.PlayerCatalogDigest, digest)
 	}
 	var catalog struct {
 		Avalon []string

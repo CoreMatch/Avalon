@@ -104,7 +104,7 @@ func (t *TypeRelay) hostProcessing(p *packet.Packet) error {
 		if strings.HasPrefix(message, "/") {
 			return con.HandlePlayerSlash(message)
 		}
-		if strings.HasPrefix(message, ".") {
+		if !global.Config.CommandCutover && strings.HasPrefix(message, ".") {
 			response := global.RelayCommand.HandleMessageWith(message, con)
 			if response == nil || response.Type == cmd.NoCommand {
 				// Ignore

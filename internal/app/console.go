@@ -130,7 +130,7 @@ func (r *Runtime) handleConsoleLine(line string, idling *totalizer.TimeAndNumber
 		}
 	}()
 
-	resp := global.ServerCommand.HandleMessageWith(line, global.DefPrint)
+	resp := global.HandleServerLine(line, global.DefPrint)
 	if resp == nil || resp.Type == cmd.NoCommand || resp.Type == cmd.Valid {
 		return false
 	}

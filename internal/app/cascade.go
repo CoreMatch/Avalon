@@ -58,6 +58,7 @@ func loadCascadeGateway() error {
 	gw, err := gateway.New(gateway.Config{
 		BackendID:          cfg.CascadeBackendID,
 		RoomCode:           roomCode,
+		CommandCutover:     cfg.CommandCutover,
 		TrustMode:          trustMode,
 		TrustedIPs:         trustedIPs,
 		PinnedFingerprints: fingerprints,

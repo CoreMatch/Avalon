@@ -247,6 +247,6 @@ func runServerCommand(accept *nethttp.AcceptWeb, send *nethttp.SendWeb) {
 		return
 	}
 	var result strings.Builder
-	global.ServerCommand.HandleMessageWith(command, func(s string) { result.WriteString(s) })
+	global.HandleServerLine(command, func(s string) { result.WriteString(s) })
 	send.SetDataString(ToWebStatusJSON(result.String(), ""))
 }

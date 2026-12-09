@@ -175,3 +175,25 @@ func TestHandlerPrefix(t *testing.T) {
 		t.Fatalf("Prefix() = %q", got)
 	}
 }
+
+func TestOperatorSlashUsesLocalDispatcher(t *testing.T) {
+	handler := NewHandler("")
+	var argument string
+	handler.RegisterWith("echo", "<message...>", "test", func(args []string, _ any) {
+		argument = args[0]
+	})
+	for _, line := range []string{"echo raw", ".echo raw", "!echo raw", "/avalon:echo raw"} {
+		if response := handler.HandleOperatorSlash(line, nil); response.Type != UnknownCommand {
+			t.Fatalf("%q was accepted: %v", line, response.Type)
+		}
+	}
+	if argument != "" {
+		t.Fatalf("legacy input ran the command: %q", argument)
+	}
+	if response := handler.HandleOperatorSlash("/EcHo\tliteral: two spaces  here", nil); response.Type != Valid {
+		t.Fatalf("slash command was rejected: %v", response.Type)
+	}
+	if argument != "literal: two spaces  here" {
+		t.Fatalf("operator arguments = %q", argument)
+	}
+}

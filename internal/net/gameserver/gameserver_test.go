@@ -852,3 +852,30 @@ func TestBattleroomAdmissionWaitsForRoomAndPluginChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestCutoverLegacyChatDoesNotInvokeLocalCommands(t *testing.T) {
+	helper := &mockHelper{}
+	g, _ := newTestServer(t, helper)
+	bindTestPlayer(t, g, "hex-cutover", "player")
+
+	prior := global.Config.CommandCutover
+	global.Config.CommandCutover = true
+	t.Cleanup(func() { global.Config.CommandCutover = prior })
+	invocations := 0
+	g.room.ClientHandler.Register("example", "HIDE", func(_ []string, _ any) { invocations++ })
+	for _, message := range []string{".example", "-example", "_example", "!example", "example", "/example"} {
+		o := gameio.NewGameOutputStream()
+		o.WriteString(message)
+		if err := (&HeadlessTypeConnect{con: g}).ProcessConnect(o.CreatePacket(packettype.CHAT_RECEIVE)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if invocations != 1 {
+		t.Fatalf("local command invoked %d times, want 1", invocations)
+	}
+	helper.mu.Lock()
+	defer helper.mu.Unlock()
+	if len(helper.packets) != 5 {
+		t.Fatalf("helper received %d forwarded chats, want 5", len(helper.packets))
+	}
+}
