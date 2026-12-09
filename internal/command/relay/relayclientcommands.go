@@ -38,12 +38,12 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 				paramText = " " + command.ParamText
 			}
 			if strings.HasPrefix(command.Description, "#") {
-				str.WriteString("   " + command.Text + paramText + " - " + command.Description[1:] + global.LineSeparator)
+				str.WriteString("   /" + command.Text + paramText + " - " + command.Description[1:] + global.LineSeparator)
 			} else {
 				if command.Description == "HIDE" {
 					continue
 				}
-				str.WriteString("   " + command.Text + paramText + " - " + i18n(command.Description) + global.LineSeparator)
+				str.WriteString("   /" + command.Text + paramText + " - " + i18n(command.Description) + global.LineSeparator)
 			}
 		}
 		sendMsg(con, str.String())

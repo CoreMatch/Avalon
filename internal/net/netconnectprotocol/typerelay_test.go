@@ -581,3 +581,50 @@ func TestRelayProtocolProviderShape(t *testing.T) {
 		t.Fatal("abstractNetPacket 不应为 nil (回落 GameVersionPacket)")
 	}
 }
+
+func TestRelaySlashChatDoesNotReachHost(t *testing.T) {
+	hostTc, host, hostW := newRelayConnect(t, "127.0.0.1")
+	driveToCertifiedEnd(t, hostTc, host, "alice", "aabbcc01")
+	_ = hostTc.ProcessConnect(typeReplyPacket("new"))
+	t.Cleanup(func() { host.Room().Re() })
+
+	playerTc, player, _ := newRelayConnect(t, "127.0.0.2")
+	driveToCertifiedEnd(t, playerTc, player, "bob", "ddeeff02")
+	_ = playerTc.ProcessConnect(typeReplyPacket(host.Room().ID))
+	if err := playerTc.ProcessConnect(registerPlayerPacket("bob", "ddeeff02")); err != nil {
+		t.Fatal(err)
+	}
+	if player.PermissionStatus() != core.RelayPlayerJoinPermission {
+		t.Fatalf("player state = %v", player.PermissionStatus())
+	}
+
+	old := global.RelayCommand
+	global.RelayCommand = cmd.NewHandler(".")
+	t.Cleanup(func() { global.RelayCommand = old })
+	var callers []any
+	global.RelayCommand.Register("echo", "#test", func(_ []string, caller any) {
+		callers = append(callers, caller)
+	})
+
+	before := hostW.countType(packettype.PACKET_FORWARD_CLIENT_FROM)
+	for _, message := range []string{"/avalon:echo", "/missing"} {
+		o := gameio.NewGameOutputStream()
+		o.WriteString(message)
+		if err := playerTc.ProcessConnect(o.CreatePacket(packettype.CHAT_RECEIVE)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := gameio.NewGameOutputStream()
+	o.WriteString("/echo")
+	_ = o.WriteByte(0)
+	o.WriteIsString(host.Name())
+	if err := hostTc.ProcessConnect(o.CreatePacket(packettype.CHAT)); err != nil {
+		t.Fatal(err)
+	}
+	if len(callers) != 2 || callers[0] != player || callers[1] != host {
+		t.Fatalf("command callers = %v", callers)
+	}
+	if got := hostW.countType(packettype.PACKET_FORWARD_CLIENT_FROM); got != before {
+		t.Fatalf("host received %d forwarded slash packets", got-before)
+	}
+}

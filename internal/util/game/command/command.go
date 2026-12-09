@@ -4,6 +4,7 @@ package command
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -74,16 +75,54 @@ func (h *Handler) HandleMessageWith(message string, params any) *CommandResponse
 		return &CommandResponse{Type: NoCommand}
 	}
 
-	message = message[len(h.prefix):]
+	command, arguments := splitCommand(message[len(h.prefix):], " ")
+	return h.run(command, arguments, params)
+}
 
-	var commandstr, argstr string
-	if idx := strings.Index(message, " "); idx >= 0 {
-		commandstr = message[:idx]
-		argstr = message[idx+1:]
-	} else {
-		commandstr = message
+var playerCommandName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
+
+// HandlePlayerSlash resolves Avalon built-ins on the player chat entry point.
+func (h *Handler) HandlePlayerSlash(message string, params any) *CommandResponse {
+	if !strings.HasPrefix(message, "/") {
+		return &CommandResponse{Type: NoCommand}
 	}
+	name, arguments := splitCommand(message[1:], " \t")
+	if source, command, qualified := strings.Cut(name, ":"); qualified {
+		if !strings.EqualFold(source, "avalon") || !playerCommandName.MatchString(source) {
+			return &CommandResponse{Type: UnknownCommand}
+		}
+		name = command
+	}
+	if !playerCommandName.MatchString(name) || h == nil {
+		return &CommandResponse{Type: UnknownCommand}
+	}
+	return h.run(name, arguments, params)
+}
 
+func splitCommand(message, separators string) (string, string) {
+	if idx := strings.IndexAny(message, separators); idx >= 0 {
+		return message[:idx], message[idx+1:]
+	}
+	return message, ""
+}
+
+// PlayerReply returns the private help text for a failed slash command.
+func (r *CommandResponse) PlayerReply() string {
+	switch r.Type {
+	case UnknownCommand:
+		return "Unknown command. Type /help to see available commands."
+	case FewArguments, ManyArguments:
+		usage := "/" + r.Command.Text
+		if r.Command.ParamText != "" {
+			usage += " " + r.Command.ParamText
+		}
+		return "Invalid arguments. Usage: " + usage + ". Type /help to see available commands."
+	default:
+		return ""
+	}
+}
+
+func (h *Handler) run(commandstr, argstr string, params any) *CommandResponse {
 	var result []string
 
 	cmd, ok := h.commands[strings.ToLower(commandstr)]

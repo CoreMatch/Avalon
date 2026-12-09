@@ -378,6 +378,15 @@ func (g *GameVersionRelay) SendRelayServerTypeReply(p *packet.Packet) {
 	}
 }
 
+// HandlePlayerSlash consumes slash commands without forwarding them to the room host.
+func (g *GameVersionRelay) HandlePlayerSlash(message string) error {
+	response := global.RelayCommand.HandlePlayerSlash(message, g)
+	if reply := response.PlayerReply(); reply != "" {
+		return g.sendSystemMessage(reply)
+	}
+	return nil
+}
+
 // ReceiveChat 对应 receiveChat(packet)
 func (g *GameVersionRelay) ReceiveChat(p *packet.Packet) error {
 	inStream := gameio.NewGameInputStreamFromPacket(p, 0)
@@ -387,6 +396,9 @@ func (g *GameVersionRelay) ReceiveChat(p *packet.Packet) error {
 	}
 
 	message := inStream.ReadString()
+	if strings.HasPrefix(message, "/") {
+		return g.HandlePlayerSlash(message)
+	}
 
 	// 上游 room!!.allmute || playerRelay!!.mute: 两者在此状态下均已就绪
 	if g.room.AllMute || g.playerRelay.Mute > timeutil.ConcurrentSecond() {

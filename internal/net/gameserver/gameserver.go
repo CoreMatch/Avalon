@@ -399,6 +399,15 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 		return
 	}
 
+	if strings.HasPrefix(message, "/") {
+		p.Status = control.STOPPED
+		response := g.room.ClientHandler.HandlePlayerSlash(message, pl)
+		if reply := response.PlayerReply(); reply != "" {
+			_ = pl.SendSystemMessage(reply)
+		}
+		return
+	}
+
 	// Afk Stop: 管理员发言即取消 AFK 权力移交倒计时
 	if pl.IsAdmin && thread.ContainsTimeTask(thread.PlayerAfkTask) {
 		thread.CloseTimeTask(thread.PlayerAfkTask, nil)

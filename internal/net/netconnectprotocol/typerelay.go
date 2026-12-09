@@ -95,7 +95,13 @@ func (t *TypeRelay) hostProcessing(p *packet.Packet) error {
 		inStream := gameio.NewGameInputStreamFromPacket(p, 0)
 		message := inStream.ReadString()
 		inStream.Skip(1)
-		if inStream.ReadIsString() == con.Name() && strings.HasPrefix(message, ".") {
+		if inStream.ReadIsString() != con.Name() {
+			return nil
+		}
+		if strings.HasPrefix(message, "/") {
+			return con.HandlePlayerSlash(message)
+		}
+		if strings.HasPrefix(message, ".") {
 			response := global.RelayCommand.HandleMessageWith(message, con)
 			if response == nil || response.Type == cmd.NoCommand {
 				// Ignore

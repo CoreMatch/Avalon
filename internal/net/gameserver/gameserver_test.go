@@ -753,3 +753,33 @@ func TestHelperReadyNoRoom(t *testing.T) {
 		t.Fatalf("无房间时不应重建, calls = %d", rec.calls)
 	}
 }
+
+func TestSlashChatIsConsumedBeforeEngineForwarding(t *testing.T) {
+	h := &mockHelper{}
+	g, w := newTestServer(t, h)
+	bindTestPlayer(t, g, "hex-slash", "player")
+	var argument string
+	g.room.ClientHandler.RegisterWith("echo", "<message...>", "HIDE", func(args []string, _ any) {
+		argument = args[0]
+	})
+	base := len(w.snapshot())
+	for _, message := range []string{"/AvAlOn:EcHo\tvalue: with  spaces", "/avalon::echo"} {
+		o := gameio.NewGameOutputStream()
+		o.WriteString(message)
+		if err := (&HeadlessTypeConnect{con: g}).ProcessConnect(o.CreatePacket(packettype.CHAT_RECEIVE)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if argument != "value: with  spaces" {
+		t.Fatalf("command argument = %q", argument)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.packets) != 0 {
+		t.Fatalf("engine received %d command packets", len(h.packets))
+	}
+	packets := w.snapshot()
+	if len(packets) != base+1 {
+		t.Fatalf("client received %d replies, want one", len(packets)-base)
+	}
+}
