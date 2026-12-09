@@ -105,3 +105,28 @@ func TestCoreConfigLoadUplistEnable(t *testing.T) {
 		t.Fatal("显式 uplistEnable=false 应生效")
 	}
 }
+
+func TestEffectiveExternalRoomAccess(t *testing.T) {
+	for _, tc := range []struct {
+		gateway, allowed bool
+		override, want   string
+	}{
+		{false, true, "code-and-lobby", "disabled"},
+		{true, false, "", "disabled"},
+		{true, true, "", "code-only"},
+		{true, true, "disabled", "disabled"},
+		{true, true, "code-and-lobby", "code-and-lobby"},
+		{true, false, "code-only", "code-only"},
+	} {
+		cfg := CoreConfig{
+			CascadeEnable: tc.gateway, CascadeExternalRoomAccess: tc.allowed,
+			CascadeRoomExternalAccess: tc.override,
+		}
+		if got := cfg.EffectiveExternalRoomAccess(); got != tc.want {
+			t.Fatalf("gateway=%v default=%v override=%q: got %q, want %q", tc.gateway, tc.allowed, tc.override, got, tc.want)
+		}
+	}
+	if err := ValidateCoreConfig(CoreConfig{CascadeRoomExternalAccess: "public"}); err == nil {
+		t.Fatal("unsupported access mode accepted")
+	}
+}

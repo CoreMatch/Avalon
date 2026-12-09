@@ -93,6 +93,13 @@ type CoreConfig struct {
 	// CascadeRoomCode 本后端对 Cascade 暴露的唯一房间码; 空回落 ConfigServer.ServerID
 	CascadeRoomCode string `json:"cascadeRoomCode"`
 
+	// CascadeHideRoom hides this room from the proxy's in-game directory.
+	CascadeHideRoom bool `json:"cascadeHideRoom,omitempty"`
+	// CascadeExternalRoomAccess sets the server default to code-only when enabled.
+	CascadeExternalRoomAccess bool `json:"cascadeExternalRoomAccess,omitempty"`
+	// CascadeRoomExternalAccess overrides the default for the hosted room.
+	CascadeRoomExternalAccess string `json:"cascadeRoomExternalAccess,omitempty"`
+
 	// CascadeLobby 大厅模式: 本后端是 Cascade 的零模组落点大厅 —— 起引擎、建房、
 	// 开放游戏端口、允许玩家连入停留, 开机启动命令只做建房 (room.create 而不
 	// room.start). 作为 Cascade 的 default_backend_id 使用.
@@ -207,6 +214,21 @@ func (c CoreConfig) ClientStartAllowed() bool {
 	}
 }
 
+// EffectiveExternalRoomAccess returns the room override or the server default.
+func (c CoreConfig) EffectiveExternalRoomAccess() string {
+	if !c.CascadeEnable {
+		return "disabled"
+	}
+	switch c.CascadeRoomExternalAccess {
+	case "disabled", "code-only", "code-and-lobby":
+		return c.CascadeRoomExternalAccess
+	}
+	if c.CascadeExternalRoomAccess {
+		return "code-only"
+	}
+	return "disabled"
+}
+
 // ValidateCoreConfig 校验 CoreConfig 的取值合法性; 非法返回 error, 启动应显式失败.
 //
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
@@ -217,6 +239,11 @@ func ValidateCoreConfig(c CoreConfig) error {
 		if err != nil || (entry.Scheme != "https" && entry.Scheme != "http") || entry.Hostname() == "" || entry.User != nil {
 			return fmt.Errorf("directChatSignInURL must be a public HTTP or HTTPS registration and sign-in page")
 		}
+	}
+	switch c.CascadeRoomExternalAccess {
+	case "", "disabled", "code-only", "code-and-lobby":
+	default:
+		return fmt.Errorf("invalid cascadeRoomExternalAccess: %q", c.CascadeRoomExternalAccess)
 	}
 	switch c.ClientStart {
 	case "", "allow", "deny":

@@ -42,16 +42,18 @@ func (e *RoomDeniedError) Error() string {
 
 // RoomSummary 对应契约 RoomSummary (openapi RoomSummary schema)
 type RoomSummary struct {
-	Code       string    `json:"code"`
-	Title      string    `json:"title"`
-	MapName    string    `json:"mapName"`
-	MaxPlayers int       `json:"maxPlayers"`
-	Players    int       `json:"players"`
-	InGame     bool      `json:"inGame"`
-	OwnerID    string    `json:"ownerId"`
-	OwnerName  string    `json:"ownerName"`
-	AdminCount int       `json:"adminCount"`
-	CreatedAt  time.Time `json:"createdAt"`
+	Code               string    `json:"code"`
+	Title              string    `json:"title"`
+	MapName            string    `json:"mapName"`
+	MaxPlayers         int       `json:"maxPlayers"`
+	Players            int       `json:"players"`
+	InGame             bool      `json:"inGame"`
+	ChatDiscoverable   *bool     `json:"chatDiscoverable,omitempty"`
+	ExternalRoomAccess string    `json:"externalRoomAccess,omitempty"`
+	OwnerID            string    `json:"ownerId"`
+	OwnerName          string    `json:"ownerName"`
+	AdminCount         int       `json:"adminCount"`
+	CreatedAt          time.Time `json:"createdAt"`
 
 	// Members 仅房间详情 (GET /v1/rooms/{code}) 携带.
 	// 用指针区分"快照不提供"(nil, 省略) 与"详情里为空房间"(&[]{}，序列化为 []),
@@ -107,13 +109,15 @@ func buildSummary(r *room.ServerRoom, code string, withMembers bool) *RoomSummar
 	group := r.PlayerManage.PlayerGroup
 
 	s := &RoomSummary{
-		Code:       code,
-		Title:      global.Config.ServerName,
-		MapName:    snap.MapName,
-		MaxPlayers: snap.MaxPlayer,
-		Players:    group.Size(),
-		InGame:     snap.IsStartGame,
-		CreatedAt:  r.CreatedAt,
+		Code:               code,
+		Title:              global.Config.ServerName,
+		MapName:            snap.MapName,
+		MaxPlayers:         snap.MaxPlayer,
+		Players:            group.Size(),
+		InGame:             snap.IsStartGame,
+		ChatDiscoverable:   new(!global.Config.CascadeHideRoom && global.ConfigServer.Passwd == ""),
+		ExternalRoomAccess: global.Config.EffectiveExternalRoomAccess(),
+		CreatedAt:          r.CreatedAt,
 	}
 
 	var members []RoomMember
