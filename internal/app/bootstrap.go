@@ -151,7 +151,7 @@ func (r *Runtime) Start() error {
 		command.Register(global.ServerCommand, global.PingCommand, r.deps())
 		// 对应上游引擎模块加载时的 ClientCommands(room.clientHandler):
 		// 客户端聊天 "/" 命令挂到房间自己的 Handler 上.
-		command.RegisterClientCommands(r.Session.ClientHandler, r.Session)
+		registerHeadlessPlayerCommands(r.Session.ClientHandler, r.Session)
 	})
 
 	// 插件系统 (server.load.plugin / runOnEnable / server.load.plugin.command / runInit)
@@ -163,7 +163,6 @@ func (r *Runtime) Start() error {
 	//   - HttpApi: runOnEnable -> httpapi.Register (WebData 路由),
 	//              registerEvents -> httpapi.RegisterRoomEvents (结算缓存)
 	uplist.RegisterCommands(global.ServerCommand)
-	uplist.RegisterClientCommands(r.Session.ClientHandler)
 	uplist.RegisterRoomEvents(r.Session)
 	// 有意修正（作者已批准，2026-11-04, DECISIONS D-22）: uplistEnable=false
 	// 时在启动日志明确说明自报已关闭及原因. 默认 true 时不打印, 行为与现网一致.
@@ -208,4 +207,9 @@ func (r *Runtime) Start() error {
 	}
 
 	return nil
+}
+
+func registerHeadlessPlayerCommands(handler *cmd.Handler, session *room.ServerRoom) {
+	command.RegisterClientCommands(handler, session)
+	uplist.RegisterClientCommands(handler)
 }
