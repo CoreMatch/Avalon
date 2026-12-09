@@ -101,13 +101,16 @@ func chatDiscoverable() bool {
 	return !global.Config.CascadeHideRoom && global.ConfigServer.Passwd == ""
 }
 
-func (g *Gateway) roomJoinEligible(code, playerID, playerName string) (bool, error) {
+func (g *Gateway) roomJoinEligible(code, playerID, playerName string, expectedCreatedAt *time.Time) (bool, error) {
 	if code != g.cfg.RoomCode {
 		return false, ErrRoomNotFound
 	}
 	r, err := defaultRoom()
 	if err != nil {
 		return false, err
+	}
+	if expectedCreatedAt != nil && !r.CreatedAt.Equal(*expectedCreatedAt) {
+		return false, nil
 	}
 	snapshot := r.Snapshot()
 	if !chatDiscoverable() || snapshot.IsStartGame || r.PlayerManage.PlayerGroup.Size() >= snapshot.MaxPlayer {

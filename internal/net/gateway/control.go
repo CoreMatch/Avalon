@@ -365,8 +365,9 @@ func (g *Gateway) handleDeleteRoom(w http.ResponseWriter, r *http.Request) {
 
 func (g *Gateway) handleRoomJoinEligibility(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		PlayerID   string  `json:"playerId"`
-		PlayerName *string `json:"playerName"`
+		PlayerID              string     `json:"playerId"`
+		PlayerName            *string    `json:"playerName"`
+		ExpectedRoomCreatedAt *time.Time `json:"expectedRoomCreatedAt,omitempty"`
 	}
 	if err := decodeBody(w, r, &request); err != nil {
 		return
@@ -375,7 +376,7 @@ func (g *Gateway) handleRoomJoinEligibility(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "playerId and playerName are required")
 		return
 	}
-	eligible, err := g.roomJoinEligible(r.PathValue("code"), request.PlayerID, *request.PlayerName)
+	eligible, err := g.roomJoinEligible(r.PathValue("code"), request.PlayerID, *request.PlayerName, request.ExpectedRoomCreatedAt)
 	switch {
 	case errors.Is(err, ErrRoomNotFound):
 		writeErr(w, http.StatusNotFound, CodeRoomNotFound, err.Error())

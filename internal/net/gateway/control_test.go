@@ -464,7 +464,7 @@ func TestRoomJoinEligibilityUsesCurrentPlayerPolicy(t *testing.T) {
 	global.Config.CascadeHideRoom = false
 	global.ConfigServer.Passwd = ""
 	global.ConfigServer.MaxPlayer = 8
-	withTestRoom(t)
+	original := withTestRoom(t)
 
 	endpoint := base + "/rooms/GW01/join-eligibility"
 	check := func(id, name string, eligible bool) {
@@ -482,6 +482,17 @@ func TestRoomJoinEligibilityUsesCurrentPlayerPolicy(t *testing.T) {
 	check("kicked", "Player", false)
 	check("allowed", "", false)
 	check("allowed", "Player", true)
+	recreated := room.NewServerRoom(game.NewGameSession("room-gw", nil))
+	room.SetDefault(recreated)
+	for _, instance := range []*room.ServerRoom{original, recreated} {
+		response, body := doJSON(t, client, http.MethodPost, endpoint, map[string]string{
+			"playerId": "allowed", "playerName": "Player",
+			"expectedRoomCreatedAt": instance.CreatedAt.Format(time.RFC3339Nano),
+		})
+		if expected := instance == recreated; response.StatusCode != http.StatusOK || body["eligible"] != expected {
+			t.Fatalf("instance %s: eligibility = (%d, %v), expected %t", instance.CreatedAt, response.StatusCode, body, expected)
+		}
+	}
 	global.ConfigServer.Passwd = "private"
 	check("allowed", "Player", false)
 	global.ConfigServer.Passwd = ""
