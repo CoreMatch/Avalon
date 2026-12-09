@@ -247,6 +247,12 @@ func runServerCommand(accept *nethttp.AcceptWeb, send *nethttp.SendWeb) {
 		return
 	}
 	var result strings.Builder
-	global.HandleServerLine(command, func(s string) { result.WriteString(s) })
+	response := global.HandleServerLine(command, func(s string) { result.WriteString(s) })
+	if global.Config.CommandCutover {
+		if reply := response.PlayerReply(); reply != "" {
+			send.SetDataString(ToWebStatusJSON("", reply))
+			return
+		}
+	}
 	send.SetDataString(ToWebStatusJSON(result.String(), ""))
 }

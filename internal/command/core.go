@@ -22,10 +22,14 @@ func tr(key string, params ...any) string {
 
 // usage 拼出 "text <param>" 形式的用法串 (对应 help 里的拼接逻辑)
 func usage(c *cmd.Command) string {
-	if c.ParamText == "" {
-		return c.Text
+	name := c.Text
+	if global.Config.CommandCutover {
+		name = "/" + name
 	}
-	return c.Text + " " + c.ParamText
+	if c.ParamText == "" {
+		return name
+	}
+	return name + " " + c.ParamText
 }
 
 // registerCore 对应 CoreCommands.registerCore

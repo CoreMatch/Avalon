@@ -131,6 +131,22 @@ func TestHelp(t *testing.T) {
 	}
 }
 
+func TestOperatorHelpUsesSlashWhenCutoverIsEnabled(t *testing.T) {
+	server, _, _, rec := setup(t)
+	withBundle(t)
+	prior := global.Config.CommandCutover
+	global.Config.CommandCutover = true
+	t.Cleanup(func() { global.Config.CommandCutover = prior })
+
+	if res := server.HandleOperatorSlash("/help", nil); res.Type != cmd.Valid {
+		t.Fatalf("/help returned %v", res.Type)
+	}
+	if out := rec.text(); !strings.Contains(out, "   /version - serverCommands.version") ||
+		!strings.Contains(out, "   /setlanguage <Language>") {
+		t.Fatalf("help did not show slash-prefixed commands: %q", out)
+	}
+}
+
 // TestHelpHashDescription 以 # 开头的描述直接输出原文
 func TestHelpHashDescription(t *testing.T) {
 	h := cmd.NewHandler("")

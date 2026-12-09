@@ -352,6 +352,24 @@ func TestHandleConsoleLineTooManyArguments(t *testing.T) {
 	}
 }
 
+func TestConsoleCutoverPointsOperatorToSlashUsage(t *testing.T) {
+	setupBase(t)
+	prior := global.Config.CommandCutover
+	global.Config.CommandCutover = true
+	t.Cleanup(func() { global.Config.CommandCutover = prior })
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	global.ServerCommand.RegisterWith("say", "<text>", "", func([]string, any) {})
+	r := New(global.MainParameters{})
+	idling := totalizer.NewTimeAndNumber(5, 10)
+	r.handleConsoleLine("say hello", idling)
+	r.handleConsoleLine("/say", idling)
+	if got := out.String(); !strings.Contains(got, "Unknown command. Type /help") ||
+		!strings.Contains(got, "Usage: /say <text>") {
+		t.Fatalf("unexpected cutover output: %q", got)
+	}
+}
+
 func TestStart(t *testing.T) {
 	setupBase(t)
 	seedSettings(t)

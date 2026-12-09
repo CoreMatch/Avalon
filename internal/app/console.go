@@ -134,6 +134,10 @@ func (r *Runtime) handleConsoleLine(line string, idling *totalizer.TimeAndNumber
 	if resp == nil || resp.Type == cmd.NoCommand || resp.Type == cmd.Valid {
 		return false
 	}
+	if global.Config.CommandCutover {
+		log.Clog(resp.PlayerReply())
+		return false
+	}
 
 	switch resp.Type {
 	case cmd.ManyArguments:
