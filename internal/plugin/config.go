@@ -58,6 +58,8 @@ type Config struct {
 
 // Entry 单个插件的运营配置
 type Entry struct {
+	// CommandPluginID grants command ownership to the matching authenticated manifest ID.
+	CommandPluginID string `json:"commandPluginId,omitempty"`
 	// Name 插件名, 唯一, 用于日志/状态/outbox 文件名
 	Name string `json:"name"`
 	// BaseURL 插件 HTTP 服务基址, 例如 http://127.0.0.1:9800
@@ -140,6 +142,7 @@ func (c *Config) validate() error {
 	}
 
 	seen := make(map[string]bool, len(c.Entries))
+	commandIDs := make(map[string]bool, len(c.Entries))
 	for i, e := range c.Entries {
 		if strings.TrimSpace(e.Name) == "" {
 			return fmt.Errorf("plugin: entry %d: empty name", i)
@@ -148,6 +151,15 @@ func (c *Config) validate() error {
 			return fmt.Errorf("plugin: duplicate entry name %q", e.Name)
 		}
 		seen[e.Name] = true
+		if id := e.CommandPluginID; id != "" {
+			if !commandIdentifier.MatchString(id) || id != strings.ToLower(id) {
+				return fmt.Errorf("plugin: invalid commandPluginId %q", id)
+			}
+			if commandIDs[id] {
+				return fmt.Errorf("plugin: duplicate commandPluginId %q", id)
+			}
+			commandIDs[id] = true
+		}
 
 		u, err := url.Parse(e.BaseURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

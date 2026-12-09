@@ -11,6 +11,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/room"
 	"github.com/CoreMatch/Avalon/internal/net"
 	"github.com/CoreMatch/Avalon/internal/net/netconnectprotocol/realize"
+	"github.com/CoreMatch/Avalon/internal/plugin"
 	"github.com/CoreMatch/Avalon/internal/util/algorithms"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/isutils"
@@ -45,6 +46,9 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 				}
 				str.WriteString("   /" + command.Text + paramText + " - " + i18n(command.Description) + global.LineSeparator)
 			}
+		}
+		for _, name := range plugin.Default().QualifiedPlayerCommands() {
+			str.WriteString("   " + name + global.LineSeparator)
 		}
 		sendMsg(con, str.String())
 	})

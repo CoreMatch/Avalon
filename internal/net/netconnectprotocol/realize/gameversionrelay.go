@@ -24,6 +24,7 @@ package realize
 //   - InetAddress.getAllByName   -> 上游 findMapURL 私有且零调用, 不移植 (见文末说明)
 
 import (
+	"context"
 	"errors"
 	"math"
 	"regexp"
@@ -390,6 +391,13 @@ func (g *GameVersionRelay) GateDirectChat() (bool, error) {
 // HandlePlayerSlash consumes slash commands without forwarding them to the room host.
 func (g *GameVersionRelay) HandlePlayerSlash(message string) error {
 	response := global.RelayCommand.HandlePlayerSlash(message, g)
+	if response.Type == cmd.UnknownCommand && g.room != nil {
+		if command, ok := plugin.ParsePlayerCommand(message); ok {
+			if handled, reply := plugin.Default().DispatchPlayerCommand(context.Background(), command, g.registerPlayerId, g.room.ID); handled {
+				return g.sendSystemMessage(reply)
+			}
+		}
+	}
 	if reply := response.PlayerReply(); reply != "" {
 		return g.sendSystemMessage(reply)
 	}

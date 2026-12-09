@@ -1,6 +1,7 @@
 package gameserver
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/net/core/server"
 	netpacket "github.com/CoreMatch/Avalon/internal/net/core/server/netpacket"
 	"github.com/CoreMatch/Avalon/internal/net/netconnectprotocol"
+	"github.com/CoreMatch/Avalon/internal/plugin"
 	"github.com/CoreMatch/Avalon/internal/util/control"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/log"
@@ -453,6 +455,14 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 	if strings.HasPrefix(message, "/") {
 		p.Status = control.STOPPED
 		response := g.room.ClientHandler.HandlePlayerSlash(message, pl)
+		if response.Type == cmd.UnknownCommand {
+			if command, ok := plugin.ParsePlayerCommand(message); ok {
+				if handled, reply := plugin.Default().DispatchPlayerCommand(context.Background(), command, pl.ConnectHexID(), g.room.RoomID); handled {
+					_ = pl.SendSystemMessage(reply)
+					return
+				}
+			}
+		}
 		if reply := response.PlayerReply(); reply != "" {
 			_ = pl.SendSystemMessage(reply)
 		}

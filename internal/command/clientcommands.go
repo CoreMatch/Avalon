@@ -406,7 +406,7 @@ func (c *clientCommands) registerGameCommandX(h *cmd.Handler) {
 		var str strings.Builder
 		for _, command := range h.CommandList() {
 			if strings.HasPrefix(command.Description, "#") {
-				str.WriteString("   ")
+				str.WriteString("   /")
 				str.WriteString(command.Text)
 				if command.ParamText != "" {
 					str.WriteString(" ")
@@ -418,7 +418,7 @@ func (c *clientCommands) registerGameCommandX(h *cmd.Handler) {
 				if command.Description == "HIDE" {
 					continue
 				}
-				str.WriteString("   ")
+				str.WriteString("   /")
 				str.WriteString(command.Text)
 				if command.ParamText != "" {
 					str.WriteString(" ")
@@ -428,6 +428,9 @@ func (c *clientCommands) registerGameCommandX(h *cmd.Handler) {
 				str.WriteString(p.GetInput(command.Description))
 				str.WriteString(global.LineSeparator)
 			}
+		}
+		for _, name := range plugin.Default().QualifiedPlayerCommands() {
+			str.WriteString("   " + name + global.LineSeparator)
 		}
 		_ = p.SendSystemMessage(str.String())
 	})

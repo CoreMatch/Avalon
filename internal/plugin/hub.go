@@ -37,9 +37,10 @@ const (
 // 构造 (Load) 之后语义不可变: 插件列表固定, 配置改动需重启生效 (v1 不做
 // 热加载, 见 backlog). Close 停止全部 worker 并等待退出.
 type Hub struct {
-	cfg     Config
-	plugins []*Plugin
-	client  *http.Client
+	commandMu sync.RWMutex
+	cfg       Config
+	plugins   []*Plugin
+	client    *http.Client
 
 	stopOnce sync.Once
 	stopCh   chan struct{}
@@ -212,12 +213,14 @@ func (p *Plugin) markUnready() {
 
 // applyManifest 协商成功: 置 ready, 丢弃版本不匹配的积压事件, 唤醒 worker
 func (p *Plugin) applyManifest(m *Manifest, negotiated map[string]int, vetoDeclared map[string]bool) {
+	p.hub.commandMu.Lock()
 	p.mu.Lock()
 	p.ready = true
 	p.manifest = m
 	p.negotiated = negotiated
 	p.vetoDeclared = vetoDeclared
 	p.mu.Unlock()
+	p.hub.commandMu.Unlock()
 
 	if n := p.outbox.filterDrop(func(r outboxRecord) bool {
 		_, ok := negotiated[r.Event]
