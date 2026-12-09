@@ -307,7 +307,7 @@ func TestCascadeRealProxyE2E(t *testing.T) {
 	const publishedCode = "E2EROOM"
 	adapter := newE2EPublicationAdapter(t, publishedCode, codeTarget, lobbyTarget)
 	defer adapter.Close()
-	publicationConfig := fmt.Sprintf(`public_game_host: "127.0.0.1"
+	extraConfig := fmt.Sprintf(`public_game_host: "127.0.0.1"
 publication:
   base_url: "%s"
   token: "e2e-publication-token"
@@ -317,6 +317,29 @@ publication:
       code_port: %d
       lobby_port: %d
 `, adapter.URL, codePort, lobbyPort)
+	if redisAddr := os.Getenv("AVALON_CASCADE_TEST_REDIS_ADDR"); redisAddr != "" {
+		armorial := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/oauth/token":
+				_, _ = io.WriteString(w, `{"access_token":"test-token","expires_in":3600}`)
+			case "/services/auth-key":
+				_, _ = io.WriteString(w, `{"internal_key":"e2e-test-key"}`)
+			default:
+				w.WriteHeader(http.StatusNoContent)
+			}
+		}))
+		t.Cleanup(armorial.Close)
+		global.Config.CommandCutover = true
+		global.Config.DirectChatSignInURL = armorial.URL + "/register"
+		extraConfig += fmt.Sprintf(`command_cutover: true
+require_chat_sign_in: true
+chat_registration_url: "%s"
+redis_addr: "%s"
+hrpauth_url: "%s"
+hrpauth_client_id: "e2e"
+hrpauth_client_secret: "e2e"
+`, global.Config.DirectChatSignInURL, redisAddr, armorial.URL)
+	}
 
 	// --- 1. 起 Go 后端 (helper 引擎 + 网关) ---
 	backend, gw, stopBackend := startGoBackend(t, java, jar, km, gamePort, controlPort)
@@ -329,7 +352,7 @@ publication:
 	// --- 2. 写 Cascade 配置并启动 ---
 	cascadeDir := t.TempDir()
 	copyCascadeMigrations(t, cascadeDir)
-	writeCascadeConfig(t, cascadeDir, km, controlURL, gameAddr, cascadeGamePort, cascadeHTTPPort, publicationConfig)
+	writeCascadeConfig(t, cascadeDir, km, controlURL, gameAddr, cascadeGamePort, cascadeHTTPPort, extraConfig)
 	cascadeCmd := exec.Command(cascadeBin)
 	cascadeCmd.Dir = cascadeDir
 	cascadeLog := filepath.Join(cascadeDir, "cascade.log")

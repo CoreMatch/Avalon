@@ -1,6 +1,8 @@
 package gateway_test
 
 import (
+	"crypto/sha256"
+	"encoding/pem"
 	"fmt"
 	"net"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/game"
 	"github.com/CoreMatch/Avalon/internal/game/external"
 	"github.com/CoreMatch/Avalon/internal/game/room"
@@ -90,14 +93,11 @@ func startGoBackend(t *testing.T, java, jar string, km *keyMaterial, gamePort, c
 		t.Fatalf("room.create: %v", err)
 	}
 
-	// 网关: jti 账本 + TLS 传输材料. 信任三档默认 open (DECISIONS D-24):
-	// 不索客户端证书、不验令牌签名 —— 真实 Cascade 照常签 JWT 并出示证书,
-	// Go 侧只取声明与转发, 完整链路不受影响.
 	store, err := plugindata.Open(&file.FileUtils{Path: filepath.Join(t.TempDir(), "jti.bin")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	gw, err := gateway.New(gateway.Config{
+	cfg := gateway.Config{
 		BackendID:      "avalon-e2e",
 		RoomCode:       "GW01",
 		TLSCert:        km.serverCert,
@@ -105,7 +105,23 @@ func startGoBackend(t *testing.T, java, jar string, km *keyMaterial, gamePort, c
 		ControlAddr:    fmt.Sprintf("127.0.0.1:%d", controlPort),
 		HelperReady:    backend.Ready,
 		PendingTimeout: 5 * time.Second,
-	}, gateway.NewJtiStore(store))
+	}
+	if global.Config.CommandCutover {
+		cert, err := os.ReadFile(km.clientCert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := pem.Decode(cert)
+		if block == nil || block.Type != "CERTIFICATE" {
+			t.Fatal("missing Cascade client certificate")
+		}
+		fingerprint := sha256.Sum256(block.Bytes)
+		cfg.TrustMode = gateway.TrustPinned
+		cfg.PinnedFingerprints = [][]byte{fingerprint[:]}
+		cfg.CommandCutover = true
+		cfg.RequireChatSignIn = true
+	}
+	gw, err := gateway.New(cfg, gateway.NewJtiStore(store))
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)
 	}
@@ -177,8 +193,12 @@ func copyTree(src, dst string) error {
 }
 
 // writeCascadeConfig 写 Cascade 的 config.yaml
-func writeCascadeConfig(t *testing.T, dir string, km *keyMaterial, controlURL, gameAddr string, cascadeGamePort, cascadeHTTPPort int, publicationConfig string) {
+func writeCascadeConfig(t *testing.T, dir string, km *keyMaterial, controlURL, gameAddr string, cascadeGamePort, cascadeHTTPPort int, extraConfig string) {
 	t.Helper()
+	trustConfig := ""
+	if global.Config.CommandCutover {
+		trustConfig = "    trust_mode: pinned\n"
+	}
 	cfg := fmt.Sprintf(`version: 2
 game_listen_addr: "127.0.0.1:%d"
 http_listen_addr: "127.0.0.1:%d"
@@ -188,7 +208,7 @@ backends:
     control_url: "%s"
     game_address: "%s"
     prefixes: ["GW"]
-proxy_issuer: "cascade"
+%sproxy_issuer: "cascade"
 proxy_key_id: "proxy-key-e2e"
 proxy_private_key_path: "%s"
 backend_client_cert: "%s"
@@ -197,9 +217,9 @@ backend_ca_pool: "%s"
 health_interval_sec: 1
 room_snapshot_interval_sec: 1
 pending_session_timeout_sec: 5
-`, cascadeGamePort, cascadeHTTPPort, controlURL, gameAddr,
+`, cascadeGamePort, cascadeHTTPPort, controlURL, gameAddr, trustConfig,
 		km.proxyKeyPath, km.clientCert, km.clientKey, km.caPath)
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg+publicationConfig), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg+extraConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
