@@ -104,6 +104,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("POST /v1/rooms/create", g.handleCreateRoom)
 	mux.HandleFunc("GET /v1/rooms/{code}", g.handleGetRoom)
 	mux.HandleFunc("DELETE /v1/rooms/{code}", g.handleDeleteRoom)
+	mux.HandleFunc("POST /v1/rooms/{code}/join-eligibility", g.handleRoomJoinEligibility)
 	mux.HandleFunc("PUT /v1/rooms/{code}/settings", g.handleSettings)
 	mux.HandleFunc("POST /v1/rooms/{code}/kick", g.handleKick)
 	mux.HandleFunc("POST /v1/rooms/{code}/ban", g.handleBan)
@@ -310,6 +311,29 @@ func (g *Gateway) handleDeleteRoom(w http.ResponseWriter, r *http.Request) {
 	// 单房间后端的唯一房间不可删 (DECISIONS D-20): 房间即服务器,
 	// 上游亦无"删房间"语义.
 	writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "single-room backend cannot delete its only room")
+}
+
+func (g *Gateway) handleRoomJoinEligibility(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		PlayerID   string  `json:"playerId"`
+		PlayerName *string `json:"playerName"`
+	}
+	if err := decodeBody(w, r, &request); err != nil {
+		return
+	}
+	if request.PlayerID == "" || request.PlayerName == nil {
+		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "playerId and playerName are required")
+		return
+	}
+	eligible, err := g.roomJoinEligible(r.PathValue("code"), request.PlayerID, *request.PlayerName)
+	switch {
+	case errors.Is(err, ErrRoomNotFound):
+		writeErr(w, http.StatusNotFound, CodeRoomNotFound, err.Error())
+	case err != nil:
+		writeErr(w, http.StatusServiceUnavailable, CodeBackendNotReady, err.Error())
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"eligible": eligible})
+	}
 }
 
 func (g *Gateway) handleSettings(w http.ResponseWriter, r *http.Request) {

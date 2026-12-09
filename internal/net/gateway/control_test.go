@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/game"
 	"github.com/CoreMatch/Avalon/internal/game/room"
 	"github.com/CoreMatch/Avalon/internal/util/file"
@@ -446,4 +447,42 @@ func TestBattleroomGuidanceConfirmsAdmissionOncePerSession(t *testing.T) {
 		t.Fatal("retry delivered duplicate guidance")
 	case <-time.After(50 * time.Millisecond):
 	}
+}
+
+func TestRoomJoinEligibilityUsesCurrentPlayerPolicy(t *testing.T) {
+	_, base, client, _ := controlFixture(t)
+	priorCore := global.Core
+	priorConfig, priorServer := global.Config, global.ConfigServer
+	t.Cleanup(func() {
+		global.Core = priorCore
+		global.Config, global.ConfigServer = priorConfig, priorServer
+	})
+	admin := global.NewAdministration()
+	global.Core = &global.Application{Admin: admin}
+	global.Config.CascadeHideRoom = false
+	global.ConfigServer.Passwd = ""
+	global.ConfigServer.MaxPlayer = 8
+	withTestRoom(t)
+
+	endpoint := base + "/rooms/GW01/join-eligibility"
+	check := func(id, name string, eligible bool) {
+		t.Helper()
+		response, body := doJSON(t, client, http.MethodPost, endpoint, map[string]string{
+			"playerId": id, "playerName": name,
+		})
+		if response.StatusCode != http.StatusOK || body["eligible"] != eligible {
+			t.Fatalf("player %q: eligibility = (%d, %v), expected %t", id, response.StatusCode, body, eligible)
+		}
+	}
+	admin.BanUUID("banned")
+	admin.SavePlayerInfo("kicked", time.Now().Add(time.Minute).UnixMilli(), 0)
+	check("banned", "Player", false)
+	check("kicked", "Player", false)
+	check("allowed", "", false)
+	check("allowed", "Player", true)
+	global.ConfigServer.Passwd = "private"
+	check("allowed", "Player", false)
+	global.ConfigServer.Passwd = ""
+	global.Config.CascadeHideRoom = true
+	check("allowed", "Player", false)
 }

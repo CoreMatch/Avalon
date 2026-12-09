@@ -132,7 +132,7 @@ func TestJoinEventKickCache(t *testing.T) {
 	r := newTestRoom(t, nil)
 
 	// 踢出未到期
-	app.Admin.PlayerDataCache["hex-k"] = global.NewPlayerInfo("hex-k", timeutil.GetTimeFutureMillis(60*1000), 0)
+	app.Admin.SavePlayerInfo("hex-k", timeutil.GetTimeFutureMillis(60*1000), 0)
 	con := &fakeConn{}
 	p := newNamedPlayer(con, "kicked", "hex-k")
 	r.EventManage.Fire(&event.PlayerJoinEvent{Player: p})
@@ -143,7 +143,7 @@ func TestJoinEventKickCache(t *testing.T) {
 
 	// 踢出已到期, 恢复禁言时间
 	muteUntil := timeutil.GetTimeFutureMillis(120 * 1000)
-	app.Admin.PlayerDataCache["hex-m"] = global.NewPlayerInfo("hex-m", timeutil.ConcurrentMillis()-1000, muteUntil)
+	app.Admin.SavePlayerInfo("hex-m", timeutil.ConcurrentMillis()-1000, muteUntil)
 	p2 := newNamedPlayer(&fakeConn{}, "muted", "hex-m")
 	r.EventManage.Fire(&event.PlayerJoinEvent{Player: p2})
 	if p2.MuteTime != muteUntil {
@@ -239,8 +239,8 @@ func TestLeaveEventWritesCache(t *testing.T) {
 	p.MuteTime = 222
 	r.EventManage.Fire(&event.PlayerLeaveEvent{Player: p})
 
-	info, ok := app.Admin.PlayerDataCache["hex-l"]
-	if !ok || info.TimesKicked != 111 || info.TimeMute != 222 {
+	_, info := app.Admin.PlayerJoinStatus("hex-l")
+	if info.UUID != "hex-l" || info.TimesKicked != 111 || info.TimeMute != 222 {
 		t.Fatalf("离线档案写入错误: %v", info)
 	}
 }
@@ -293,7 +293,7 @@ func TestStartEvent(t *testing.T) {
 	global.ConfigServer.StartAd = "good luck"
 	global.ConfigServer.SaveRePlayFile = true
 	r := newTestRoom(t, nil)
-	app.Admin.PlayerDataCache["stale"] = global.NewPlayerInfo("stale", 0, 0)
+	app.Admin.SavePlayerInfo("stale", 0, 0)
 
 	watcher := &fakeConn{}
 	r.PlayerManage.AddAbstractPlayer(watcher, namedData("w", "hex-w3"), nil)
@@ -301,7 +301,7 @@ func TestStartEvent(t *testing.T) {
 
 	r.EventManage.Fire(&event.ServerGameStartEvent{})
 
-	if len(app.Admin.PlayerDataCache) != 0 {
+	if _, info := app.Admin.PlayerJoinStatus("stale"); info.UUID != "" {
 		t.Fatal("开局后离线档案应清空")
 	}
 	watcherMsgs := watcher.messages()

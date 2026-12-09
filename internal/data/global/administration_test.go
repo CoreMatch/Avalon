@@ -101,16 +101,16 @@ func TestFilterMessagePassesOriginal(t *testing.T) {
 func TestPlayerDataCache(t *testing.T) {
 	a := NewAdministration()
 
-	info := NewPlayerInfo("hex-1", timeutil.GetTimeFutureMillis(60*1000), 0)
-	a.PlayerDataCache["hex-1"] = info
+	kickedUntil := timeutil.GetTimeFutureMillis(60 * 1000)
+	a.SavePlayerInfo("hex-1", kickedUntil, 0)
 
-	got, ok := a.PlayerDataCache["hex-1"]
-	if !ok || got.UUID != "hex-1" || got.TimesKicked != info.TimesKicked {
+	banned, got := a.PlayerJoinStatus("hex-1")
+	if banned || got.UUID != "hex-1" || got.TimesKicked != kickedUntil {
 		t.Fatalf("读取离线档案失败: %v", got)
 	}
 
-	a.PlayerDataCache = map[string]*PlayerInfo{}
-	if _, ok := a.PlayerDataCache["hex-1"]; ok {
+	a.ClearPlayerInfo()
+	if _, got := a.PlayerJoinStatus("hex-1"); got.UUID != "" {
 		t.Fatal("清空后不应再命中")
 	}
 }

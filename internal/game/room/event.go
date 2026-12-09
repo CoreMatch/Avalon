@@ -21,6 +21,25 @@ import (
 )
 
 // tr 对应 Data.i18NBundle.getinput (房间层取词)
+// PlayerJoinRestriction is the room's player-specific admission policy.
+func PlayerJoinRestriction(playerID, playerName string) (reason string, info global.PlayerInfo) {
+	if strings.TrimSpace(playerName) == "" || utf8.RuneCountInString(playerName) > 30 {
+		return "kick.name.failed", info
+	}
+	if global.Core == nil || global.Core.Admin == nil {
+		return "", info
+	}
+	banned, info := global.Core.Admin.PlayerJoinStatus(playerID)
+	switch {
+	case banned:
+		return "kick.ban", info
+	case info.TimesKicked > timeutil.ConcurrentMillis():
+		return "kick.you.time", info
+	default:
+		return "", info
+	}
+}
+
 func tr(key string, params ...any) string {
 	if global.I18NBundle == nil {
 		return key
@@ -45,26 +64,13 @@ func (r *ServerRoom) registerDefaultEvents() {
 	event.Register(em, func(ev *event.PlayerJoinEvent) {
 		p := ev.Player
 
-		// 上游: name.isBlank() || name.length > 30 (Kotlin length = UTF-16 单元,
-		// 对 BMP 字符与 rune 一致)
-		if strings.TrimSpace(p.Name()) == "" || utf8.RuneCountInString(p.Name()) > 30 {
-			p.KickPlayer(p.GetInput("kick.name.failed"), 0)
+		restriction, info := PlayerJoinRestriction(p.ConnectHexID(), p.Name())
+		if restriction != "" {
+			p.KickPlayer(p.GetInput(restriction), 0)
 			return
 		}
-
-		if global.Core != nil && global.Core.Admin.IsUUIDBanned(p.ConnectHexID()) {
-			p.KickPlayer(p.GetInput("kick.ban"), 0)
-			return
-		}
-
-		if global.Core != nil {
-			if info, ok := global.Core.Admin.PlayerDataCache[p.ConnectHexID()]; ok {
-				if info.TimesKicked > timeutil.ConcurrentMillis() {
-					p.KickPlayer(p.GetInput("kick.you.time"), 0)
-					return
-				}
-				p.MuteTime = info.TimeMute
-			}
+		if info.UUID != "" {
+			p.MuteTime = info.TimeMute
 		}
 
 		r.Call.SendSystemMessage(tr("player.ent", p.Name()))
@@ -132,8 +138,7 @@ func (r *ServerRoom) registerDefaultEvents() {
 		}
 
 		if global.Core != nil {
-			global.Core.Admin.PlayerDataCache[p.ConnectHexID()] =
-				global.NewPlayerInfo(p.ConnectHexID(), p.KickTime, p.MuteTime)
+			global.Core.Admin.SavePlayerInfo(p.ConnectHexID(), p.KickTime, p.MuteTime)
 		}
 
 		if r.IsStartGame {
@@ -158,7 +163,7 @@ func (r *ServerRoom) registerDefaultEvents() {
 	// --- registerGameStartEvent ---
 	event.Register(em, func(*event.ServerGameStartEvent) {
 		if global.Core != nil {
-			global.Core.Admin.PlayerDataCache = map[string]*global.PlayerInfo{}
+			global.Core.Admin.ClearPlayerInfo()
 		}
 
 		if strings.TrimSpace(global.ConfigServer.StartAd) != "" {

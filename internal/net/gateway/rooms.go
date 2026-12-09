@@ -97,6 +97,26 @@ func defaultRoom() (*room.ServerRoom, error) {
 	return r, nil
 }
 
+func chatDiscoverable() bool {
+	return !global.Config.CascadeHideRoom && global.ConfigServer.Passwd == ""
+}
+
+func (g *Gateway) roomJoinEligible(code, playerID, playerName string) (bool, error) {
+	if code != g.cfg.RoomCode {
+		return false, ErrRoomNotFound
+	}
+	r, err := defaultRoom()
+	if err != nil {
+		return false, err
+	}
+	snapshot := r.Snapshot()
+	if !chatDiscoverable() || snapshot.IsStartGame || r.PlayerManage.PlayerGroup.Size() >= snapshot.MaxPlayer {
+		return false, nil
+	}
+	restriction, _ := room.PlayerJoinRestriction(playerID, playerName)
+	return restriction == "", nil
+}
+
 // buildSummary 按契约字段从房间现状构造快照
 //
 // 字段取值 (单房间语义, DECISIONS D-20):
@@ -115,7 +135,7 @@ func buildSummary(r *room.ServerRoom, code string, withMembers bool) *RoomSummar
 		MaxPlayers:         snap.MaxPlayer,
 		Players:            group.Size(),
 		InGame:             snap.IsStartGame,
-		ChatDiscoverable:   new(!global.Config.CascadeHideRoom && global.ConfigServer.Passwd == ""),
+		ChatDiscoverable:   new(chatDiscoverable()),
 		ExternalRoomAccess: global.Config.EffectiveExternalRoomAccess(),
 		CreatedAt:          r.CreatedAt,
 	}

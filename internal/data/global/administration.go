@@ -35,9 +35,9 @@ type Administration struct {
 
 	playerAdminData map[string]*PlayerAdminInfo
 
-	// PlayerDataCache 对应 playerDataCache: connectHexID -> 玩家离線档案
+	// playerDataCache 对应 playerDataCache: connectHexID -> 玩家离線档案
 	// (踢出到期时间 / 禁言到期时间等), 玩家离开时写入, 加入时恢复
-	PlayerDataCache map[string]*PlayerInfo
+	playerDataCache map[string]PlayerInfo
 
 	// chatFilters 对应 chatFilters
 	chatFilters []ChatFilter
@@ -83,7 +83,7 @@ func NewAdministration() *Administration {
 		Whitelist:       list.NewSeq[string](),
 		BanQQ:           list.NewSeq[int64](),
 		playerAdminData: map[string]*PlayerAdminInfo{},
-		PlayerDataCache: map[string]*PlayerInfo{},
+		playerDataCache: make(map[string]PlayerInfo),
 	}
 
 	// 上游 Administration.init 里注册的默认过滤器:
@@ -222,6 +222,25 @@ func (a *Administration) IsUUIDBanned(uuid string) bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return containsString(a.BannedUUIDs, uuid)
+}
+
+// PlayerJoinStatus returns the current ban and last saved player state.
+func (a *Administration) PlayerJoinStatus(id string) (banned bool, info PlayerInfo) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return containsString(a.BannedUUIDs, id), a.playerDataCache[id]
+}
+
+func (a *Administration) SavePlayerInfo(id string, kickedUntil, mutedUntil int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.playerDataCache[id] = *NewPlayerInfo(id, kickedUntil, mutedUntil)
+}
+
+func (a *Administration) ClearPlayerInfo() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	clear(a.playerDataCache)
 }
 
 // UnBanUUID 从 UUID 黑名单移除.
