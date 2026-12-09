@@ -155,6 +155,7 @@ func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
 		"rooms":                    []*RoomSummary{summary},
 		"exactRoomBinding":         true,
 		"exactRoomInstanceBinding": true,
+		"exactJumpRoomBinding":     true,
 	})
 }
 
@@ -197,7 +198,11 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.ExpectedRoomCode != "" || req.ExternalJoinType != "" {
+	if req.ExpectedRoomCode != "" && req.ExternalJoinType == "" && req.ExpectedRoomCreatedAt == nil {
+		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "an in-game jump requires the selected room creation time")
+		return
+	}
+	if req.ExternalJoinType != "" {
 		if req.ExpectedRoomCode == "" || (req.ExternalJoinType != "code" && req.ExternalJoinType != "lobby") {
 			writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "published room and entry type are required")
 			return
@@ -211,7 +216,7 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 
 	if req.ExpectedRoomCreatedAt != nil {
 		if req.ExpectedRoomCode == "" || req.ExpectedRoomCreatedAt.IsZero() {
-			writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "a published room instance must include a room code and creation time")
+			writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "a selected room instance must include a room code and creation time")
 			return
 		}
 		current, err := defaultRoom()

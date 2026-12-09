@@ -561,7 +561,10 @@ func TestPublishedIdentityRechecksExactRoomAndCurrentMode(t *testing.T) {
 		{"GW01", "code", "disabled", nil, http.StatusNotFound},
 		{"GW01", "lobby", "code-only", nil, http.StatusNotFound},
 		{"GW01", "code", "code-only", &stale, http.StatusNotFound},
+		{"GW01", "", "disabled", nil, http.StatusBadRequest},
+		{"GW01", "", "disabled", &stale, http.StatusNotFound},
 		{"GW01", "code", "code-only", &hosted.CreatedAt, http.StatusNoContent},
+		{"GW01", "", "disabled", &hosted.CreatedAt, http.StatusNoContent},
 	} {
 		global.Config.CascadeRoomExternalAccess = test.mode
 		body, err := json.Marshal(identityRequest{
