@@ -509,6 +509,10 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 			return
 		}
 		g.room.EventManage.Fire(&event.PlayerChatEvent{Player: pl, Message: messageOut})
+		if global.Config.CommandCutover {
+			p.Status = control.STOPPED
+			g.broadcastRoomChat(pl, messageOut)
+		}
 	} else if response.Type != cmd.Valid {
 		switch response.Type {
 		case cmd.ManyArguments:
@@ -525,6 +529,21 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 	}
 
 	log.Clog("[&by {0} &fr]: &y{1}", pl.Name(), log.FormatColors(message, true))
+}
+
+// broadcastRoomChat uses server chat packets. The helper drops chat input.
+func (g *GameVersionServer) broadcastRoomChat(sender *player.Player, message string) {
+	group := g.room.PlayerManage.PlayerGroup
+	receivers := make([]player.PlayerConnect, 0, group.Size())
+	group.EachAll(func(member *player.Player) {
+		if connection := member.Con(); connection != nil {
+			receivers = append(receivers, connection)
+		}
+	})
+	name, team := sender.Name(), sender.Team()
+	for _, connection := range receivers {
+		_ = connection.SendChatMessage(message, name, team)
+	}
 }
 
 // filterChatMessage 对应 Data.core.admin.filterMessage; 无 Administration 时原样放行

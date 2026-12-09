@@ -855,12 +855,13 @@ func TestBattleroomAdmissionWaitsForRoomAndPluginChecks(t *testing.T) {
 
 func TestCutoverLegacyChatDoesNotInvokeLocalCommands(t *testing.T) {
 	helper := &mockHelper{}
-	g, _ := newTestServer(t, helper)
+	g, writer := newTestServer(t, helper)
 	bindTestPlayer(t, g, "hex-cutover", "player")
 
 	prior := global.Config.CommandCutover
 	global.Config.CommandCutover = true
 	t.Cleanup(func() { global.Config.CommandCutover = prior })
+	baseline := len(writer.snapshot())
 	invocations := 0
 	g.room.ClientHandler.Register("example", "HIDE", func(_ []string, _ any) { invocations++ })
 	for _, message := range []string{".example", "-example", "_example", "!example", "example", "/example"} {
@@ -875,7 +876,20 @@ func TestCutoverLegacyChatDoesNotInvokeLocalCommands(t *testing.T) {
 	}
 	helper.mu.Lock()
 	defer helper.mu.Unlock()
-	if len(helper.packets) != 5 {
-		t.Fatalf("helper received %d forwarded chats, want 5", len(helper.packets))
+	if len(helper.packets) != 0 {
+		t.Fatalf("helper received %d packets that it would discard", len(helper.packets))
+	}
+	chats := writer.snapshot()[baseline:]
+	messages := []string{".example", "-example", "_example", "!example", "example"}
+	if len(chats) != len(messages) {
+		t.Fatalf("player received %d chat packets, want %d", len(chats), len(messages))
+	}
+	for i, chat := range chats {
+		if !chat.EqualsType(packettype.CHAT) {
+			t.Fatalf("message %d did not use the ordinary chat packet", i)
+		}
+		if text := gameio.NewGameInputStreamFromPacket(chat, 0).ReadString(); text != messages[i] {
+			t.Fatalf("displayed chat = %q, want %q", text, messages[i])
+		}
 	}
 }

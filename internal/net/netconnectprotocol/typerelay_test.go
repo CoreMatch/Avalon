@@ -628,3 +628,40 @@ func TestRelaySlashChatDoesNotReachHost(t *testing.T) {
 		t.Fatalf("host received %d forwarded slash packets", got-before)
 	}
 }
+
+func TestRelayCutoverDisplaysLegacyPrefixAsLiteralChat(t *testing.T) {
+	hostType, host, hostWriter := newRelayConnect(t, "127.0.0.1")
+	driveToCertifiedEnd(t, hostType, host, "owner", "0011223344556677")
+	_ = hostType.ProcessConnect(typeReplyPacket("new"))
+	t.Cleanup(host.Room().Re)
+
+	playerType, guest, guestWriter := newRelayConnect(t, "127.0.0.2")
+	driveToCertifiedEnd(t, playerType, guest, "player", "2233445566778899")
+	_ = playerType.ProcessConnect(typeReplyPacket(host.Room().ID))
+	if err := playerType.ProcessConnect(registerPlayerPacket("player", "2233445566778899")); err != nil {
+		t.Fatal(err)
+	}
+
+	prior := global.Config.CommandCutover
+	global.Config.CommandCutover = true
+	t.Cleanup(func() { global.Config.CommandCutover = prior })
+	hostBase := len(hostWriter.snapshot())
+	guestBase := len(guestWriter.snapshot())
+	const message = "-start"
+	o := gameio.NewGameOutputStream()
+	o.WriteString(message)
+	if err := playerType.ProcessConnect(o.CreatePacket(packettype.CHAT_RECEIVE)); err != nil {
+		t.Fatal(err)
+	}
+	for role, packets := range map[string][]*packet.Packet{
+		"host":  hostWriter.snapshot()[hostBase:],
+		"guest": guestWriter.snapshot()[guestBase:],
+	} {
+		if len(packets) != 1 || !packets[0].EqualsType(packettype.CHAT) {
+			t.Fatalf("%s did not receive exactly one literal chat display packet: %v", role, packets)
+		}
+		if text := gameio.NewGameInputStreamFromPacket(packets[0], 0).ReadString(); text != message {
+			t.Fatalf("%s displayed %q, want %q", role, text, message)
+		}
+	}
+}

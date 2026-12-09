@@ -427,6 +427,10 @@ func (g *GameVersionRelay) ReceiveChat(p *packet.Packet) error {
 
 	g.playerRelay.SetLastSentMessage(message)
 
+	if global.Config.CommandCutover && message != "" && strings.ContainsRune(".-_!", rune(message[0])) {
+		return g.broadcastLiteralRelayChat(message)
+	}
+
 	if !global.Config.CommandCutover && (strings.HasPrefix(message, ".") || strings.HasPrefix(message, "-")) {
 		response := global.RelayCommand.HandleMessageWith(message, g)
 		// 上游 `?: return@command`: Go 的 HandleMessageWith 恒返回非 nil,
@@ -452,6 +456,33 @@ func (g *GameVersionRelay) ReceiveChat(p *packet.Packet) error {
 	}
 
 	g.SendPackageToHOST(p)
+	return nil
+}
+
+// broadcastLiteralRelayChat sends former command forms as display packets
+// so a stock relay host never receives them as command-capable chat input.
+func (g *GameVersionRelay) broadcastLiteralRelayChat(message string) error {
+	builder := g.netPacket()
+	if builder == nil {
+		return core.ErrNotImplemented
+	}
+	chat, err := builder.GetChatMessagePacket(message, g.Name(), g.playerRelay.Team)
+	if err != nil {
+		return err
+	}
+	host := g.room.Admin()
+	recipients := make([]room.RelayConnect, 0, g.room.GetActiveConnectionSize())
+	g.room.AbstractNetConnectIntMap.EachAll(func(_ int32, connection room.RelayConnect) {
+		if connection != host && connection.PermissionStatus() >= core.RelayPlayerJoinPermission {
+			recipients = append(recipients, connection)
+		}
+	})
+	if host != nil {
+		host.SendPacket(chat)
+	}
+	for _, recipient := range recipients {
+		recipient.SendPacket(chat)
+	}
 	return nil
 }
 
