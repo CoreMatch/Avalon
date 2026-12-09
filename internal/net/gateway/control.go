@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/CoreMatch/Avalon/internal/data/global"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 )
@@ -149,9 +150,10 @@ func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"backendId":   g.cfg.BackendID,
-		"generatedAt": time.Now().UTC(),
-		"rooms":       []*RoomSummary{summary},
+		"backendId":        g.cfg.BackendID,
+		"generatedAt":      time.Now().UTC(),
+		"rooms":            []*RoomSummary{summary},
+		"exactRoomBinding": true,
 	})
 }
 
@@ -159,6 +161,8 @@ func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
 type identityRequest struct {
 	Token                string `json:"token"`
 	PlayerCommandCatalog string `json:"playerCommandCatalog,omitempty"`
+	ExpectedRoomCode     string `json:"expectedRoomCode,omitempty"`
+	ExternalJoinType     string `json:"externalJoinType,omitempty"`
 }
 
 // handleIdentity 契约 "Session state machine" 的绑定点 (:45-59, :99-101):
@@ -184,6 +188,23 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 	if req.PlayerCommandCatalog != g.playerCommandCatalog() {
 		writeErr(w, http.StatusBadRequest, CodeSessionIdentityInvalid, "incompatible player command catalog")
 		return
+	}
+
+	if req.ExpectedRoomCode != "" && req.ExpectedRoomCode != g.cfg.RoomCode {
+		writeErr(w, http.StatusNotFound, CodeRoomNotFound, "selected room is absent")
+		return
+	}
+
+	if req.ExpectedRoomCode != "" || req.ExternalJoinType != "" {
+		if req.ExpectedRoomCode == "" || (req.ExternalJoinType != "code" && req.ExternalJoinType != "lobby") {
+			writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "published room and entry type are required")
+			return
+		}
+		policy := global.Config.EffectiveExternalRoomAccess()
+		if policy == "disabled" || (req.ExternalJoinType == "lobby" && policy != "code-and-lobby") {
+			writeErr(w, http.StatusNotFound, CodeRoomNotFound, "selected published entry is unavailable")
+			return
+		}
 	}
 
 	claims, err := g.verifier.Verify(req.Token, time.Now())

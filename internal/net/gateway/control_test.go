@@ -527,3 +527,37 @@ func TestCommandCutoverRequiresMatchingCatalogOnIdentityBind(t *testing.T) {
 		t.Fatal("matching catalog did not bind the session")
 	}
 }
+
+func TestPublishedIdentityRechecksExactRoomAndCurrentMode(t *testing.T) {
+	gw, _, _, signer := controlFixture(t)
+	prior := global.Config
+	t.Cleanup(func() { global.Config = prior })
+	global.Config.CascadeEnable = true
+	global.Config.CascadeExternalRoomAccess = false
+
+	router := gw.controlRouter()
+	session := gw.Registry().Register("33333333-3333-4333-8333-333333333333", nil)
+	now := time.Now()
+	token := signer.sign(t, "backend-t", session.ID, "player", "publication", now.Unix(), now.Add(30*time.Second).Unix())
+	for _, test := range []struct {
+		code, kind, mode string
+		status           int
+	}{
+		{"GW02", "code", "code-and-lobby", http.StatusNotFound},
+		{"GW01", "code", "disabled", http.StatusNotFound},
+		{"GW01", "lobby", "code-only", http.StatusNotFound},
+		{"GW01", "code", "code-only", http.StatusNoContent},
+	} {
+		global.Config.CascadeRoomExternalAccess = test.mode
+		body, err := json.Marshal(identityRequest{Token: token, ExpectedRoomCode: test.code, ExternalJoinType: test.kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPut, "/v1/sessions/"+session.ID+"/identity", bytes.NewReader(body))
+		router.ServeHTTP(response, request)
+		if response.Code != test.status {
+			t.Fatalf("bind with room=%q kind=%q mode=%q gave %d, want %d", test.code, test.kind, test.mode, response.Code, test.status)
+		}
+	}
+}
