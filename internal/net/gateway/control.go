@@ -150,19 +150,21 @@ func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"backendId":        g.cfg.BackendID,
-		"generatedAt":      time.Now().UTC(),
-		"rooms":            []*RoomSummary{summary},
-		"exactRoomBinding": true,
+		"backendId":                g.cfg.BackendID,
+		"generatedAt":              time.Now().UTC(),
+		"rooms":                    []*RoomSummary{summary},
+		"exactRoomBinding":         true,
+		"exactRoomInstanceBinding": true,
 	})
 }
 
 // identityRequest PUT /v1/sessions/{sessionID}/identity 请求体
 type identityRequest struct {
-	Token                string `json:"token"`
-	PlayerCommandCatalog string `json:"playerCommandCatalog,omitempty"`
-	ExpectedRoomCode     string `json:"expectedRoomCode,omitempty"`
-	ExternalJoinType     string `json:"externalJoinType,omitempty"`
+	Token                 string     `json:"token"`
+	PlayerCommandCatalog  string     `json:"playerCommandCatalog,omitempty"`
+	ExpectedRoomCode      string     `json:"expectedRoomCode,omitempty"`
+	ExpectedRoomCreatedAt *time.Time `json:"expectedRoomCreatedAt,omitempty"`
+	ExternalJoinType      string     `json:"externalJoinType,omitempty"`
 }
 
 // handleIdentity 契约 "Session state machine" 的绑定点 (:45-59, :99-101):
@@ -203,6 +205,18 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		policy := global.Config.EffectiveExternalRoomAccess()
 		if policy == "disabled" || (req.ExternalJoinType == "lobby" && policy != "code-and-lobby") {
 			writeErr(w, http.StatusNotFound, CodeRoomNotFound, "selected published entry is unavailable")
+			return
+		}
+	}
+
+	if req.ExpectedRoomCreatedAt != nil {
+		if req.ExpectedRoomCode == "" || req.ExpectedRoomCreatedAt.IsZero() {
+			writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "a published room instance must include a room code and creation time")
+			return
+		}
+		current, err := defaultRoom()
+		if err != nil || !current.CreatedAt.Equal(*req.ExpectedRoomCreatedAt) {
+			writeErr(w, http.StatusNotFound, CodeRoomNotFound, "selected room instance is absent")
 			return
 		}
 	}

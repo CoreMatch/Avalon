@@ -530,6 +530,7 @@ func TestCommandCutoverRequiresMatchingCatalogOnIdentityBind(t *testing.T) {
 
 func TestPublishedIdentityRechecksExactRoomAndCurrentMode(t *testing.T) {
 	gw, _, _, signer := controlFixture(t)
+	hosted := withTestRoom(t)
 	prior := global.Config
 	t.Cleanup(func() { global.Config = prior })
 	global.Config.CascadeEnable = true
@@ -539,17 +540,22 @@ func TestPublishedIdentityRechecksExactRoomAndCurrentMode(t *testing.T) {
 	session := gw.Registry().Register("33333333-3333-4333-8333-333333333333", nil)
 	now := time.Now()
 	token := signer.sign(t, "backend-t", session.ID, "player", "publication", now.Unix(), now.Add(30*time.Second).Unix())
+	stale := hosted.CreatedAt.Add(-time.Minute)
 	for _, test := range []struct {
 		code, kind, mode string
+		createdAt        *time.Time
 		status           int
 	}{
-		{"GW02", "code", "code-and-lobby", http.StatusNotFound},
-		{"GW01", "code", "disabled", http.StatusNotFound},
-		{"GW01", "lobby", "code-only", http.StatusNotFound},
-		{"GW01", "code", "code-only", http.StatusNoContent},
+		{"GW02", "code", "code-and-lobby", nil, http.StatusNotFound},
+		{"GW01", "code", "disabled", nil, http.StatusNotFound},
+		{"GW01", "lobby", "code-only", nil, http.StatusNotFound},
+		{"GW01", "code", "code-only", &stale, http.StatusNotFound},
+		{"GW01", "code", "code-only", &hosted.CreatedAt, http.StatusNoContent},
 	} {
 		global.Config.CascadeRoomExternalAccess = test.mode
-		body, err := json.Marshal(identityRequest{Token: token, ExpectedRoomCode: test.code, ExternalJoinType: test.kind})
+		body, err := json.Marshal(identityRequest{
+			Token: token, ExpectedRoomCode: test.code, ExternalJoinType: test.kind, ExpectedRoomCreatedAt: test.createdAt,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
