@@ -98,6 +98,9 @@ func (t *TypeRelay) hostProcessing(p *packet.Packet) error {
 		if inStream.ReadIsString() != con.Name() {
 			return nil
 		}
+		if gated, err := con.GateDirectChat(); gated {
+			return err
+		}
 		if strings.HasPrefix(message, "/") {
 			return con.HandlePlayerSlash(message)
 		}

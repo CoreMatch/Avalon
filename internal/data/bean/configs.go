@@ -2,6 +2,7 @@ package bean
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 
 	"github.com/CoreMatch/Avalon/internal/util/file"
@@ -11,6 +12,10 @@ import (
 
 // CoreConfig 对应 BeanCoreConfig
 type CoreConfig struct {
+	// DirectChatSignInURL directs direct players to registration and sign-in.
+	// An empty value keeps direct chat available without an account.
+	DirectChatSignInURL string `json:"directChatSignInURL,omitempty"`
+
 	NoteEnglish string `json:"noteEnglish"`
 	NoteChina   string `json:"noteChina"`
 
@@ -207,6 +212,12 @@ func (c CoreConfig) ClientStartAllowed() bool {
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
 // 避免带着错误语义运行.
 func ValidateCoreConfig(c CoreConfig) error {
+	if c.DirectChatSignInURL != "" {
+		entry, err := url.Parse(c.DirectChatSignInURL)
+		if err != nil || (entry.Scheme != "https" && entry.Scheme != "http") || entry.Hostname() == "" || entry.User != nil {
+			return fmt.Errorf("directChatSignInURL must be a public HTTP or HTTPS registration and sign-in page")
+		}
+	}
 	switch c.ClientStart {
 	case "", "allow", "deny":
 		return nil

@@ -399,6 +399,11 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 		return
 	}
 
+	if notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL); notice != "" {
+		p.Status = control.STOPPED
+		_ = pl.SendSystemMessage(notice)
+		return
+	}
 	if strings.HasPrefix(message, "/") {
 		p.Status = control.STOPPED
 		response := g.room.ClientHandler.HandlePlayerSlash(message, pl)

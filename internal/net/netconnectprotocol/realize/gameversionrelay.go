@@ -378,6 +378,15 @@ func (g *GameVersionRelay) SendRelayServerTypeReply(p *packet.Packet) {
 	}
 }
 
+// GateDirectChat sends private sign-in instructions on direct connections.
+func (g *GameVersionRelay) GateDirectChat() (bool, error) {
+	notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL)
+	if notice == "" {
+		return false, nil
+	}
+	return true, g.sendSystemMessage(notice)
+}
+
 // HandlePlayerSlash consumes slash commands without forwarding them to the room host.
 func (g *GameVersionRelay) HandlePlayerSlash(message string) error {
 	response := global.RelayCommand.HandlePlayerSlash(message, g)
@@ -395,6 +404,9 @@ func (g *GameVersionRelay) ReceiveChat(p *packet.Packet) error {
 		return nil
 	}
 
+	if gated, err := g.GateDirectChat(); gated {
+		return err
+	}
 	message := inStream.ReadString()
 	if strings.HasPrefix(message, "/") {
 		return g.HandlePlayerSlash(message)

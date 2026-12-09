@@ -98,6 +98,15 @@ func (a *AbstractNetConnect) IPLong24() string { return a.ConnectionAgreement.IP
 // Port 获取使用的本地端口
 func (a *AbstractNetConnect) Port() int { return a.ConnectionAgreement.LocalPort }
 
+// DirectChatSignInNotice handles deployments where Avalon has no local account
+// login. A Cascade gateway connection is subject to the edge's chat policy.
+func (a *AbstractNetConnect) DirectChatSignInNotice(entry string) string {
+	if entry == "" || (a.ConnectionAgreement.Channel != nil && a.ConnectionAgreement.Channel.Gate != nil) {
+		return ""
+	}
+	return "Register and sign in at " + entry + " before chatting."
+}
+
 // LastReceivedTime 最后接收数据包的时间
 func (a *AbstractNetConnect) LastReceivedTime() int64 { return a.lastReceivedTime.Load() }
 

@@ -3,6 +3,7 @@ package gameserver
 import (
 	"encoding/base64"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -781,5 +782,42 @@ func TestSlashChatIsConsumedBeforeEngineForwarding(t *testing.T) {
 	packets := w.snapshot()
 	if len(packets) != base+1 {
 		t.Fatalf("client received %d replies, want one", len(packets)-base)
+	}
+}
+
+func TestDirectChatSignInGuidance(t *testing.T) {
+	h := &mockHelper{}
+	g, w := newTestServer(t, h)
+	bindTestPlayer(t, g, "hex-gate", "player")
+	const entry = "https://account.example.net/register"
+	old := global.Config.DirectChatSignInURL
+	global.Config.DirectChatSignInURL = entry
+	t.Cleanup(func() { global.Config.DirectChatSignInURL = old })
+
+	g.room.ClientHandler.Register("blocked", "HIDE", func([]string, any) {
+		t.Error("direct player command passed the sign-in gate")
+	})
+	base := len(w.snapshot())
+	for _, message := range []string{"private chat text", "/blocked"} {
+		o := gameio.NewGameOutputStream()
+		o.WriteString(message)
+		if err := (&HeadlessTypeConnect{con: g}).ProcessConnect(o.CreatePacket(packettype.CHAT_RECEIVE)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.packets) != 0 {
+		t.Fatalf("engine received %d chat packets", len(h.packets))
+	}
+	replies := w.snapshot()[base:]
+	if len(replies) != 2 {
+		t.Fatalf("client received %d replies, want 2", len(replies))
+	}
+	for _, reply := range replies {
+		data := string(reply.Bytes)
+		if !strings.Contains(data, entry) || strings.Contains(data, "private chat text") {
+			t.Fatalf("unexpected private reply: %q", data)
+		}
 	}
 }
