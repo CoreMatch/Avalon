@@ -821,3 +821,34 @@ func TestDirectChatSignInGuidance(t *testing.T) {
 		}
 	}
 }
+
+type admissionGate struct {
+	confirmations int
+}
+
+func (g *admissionGate) AllowPacket(int) bool { return true }
+
+func (g *admissionGate) ConfirmBattleroom(func(string)) { g.confirmations++ }
+
+func TestBattleroomAdmissionWaitsForRoomAndPluginChecks(t *testing.T) {
+	for _, roomFirst := range []bool{true, false} {
+		g, _ := newTestServer(t, &mockHelper{})
+		gate := &admissionGate{}
+		g.ConnectionAgreement.Channel = &core.Channel{Gate: gate}
+		first, second := g.ConfirmRoomAdmission, g.ConfirmPluginAdmission
+		if !roomFirst {
+			first, second = second, first
+		}
+		first()
+		first()
+		if gate.confirmations != 0 {
+			t.Fatal("a single admission stage confirmed the battleroom")
+		}
+		second()
+		first()
+		second()
+		if gate.confirmations != 1 {
+			t.Fatalf("got %d battleroom confirmations, want 1", gate.confirmations)
+		}
+	}
+}

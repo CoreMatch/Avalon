@@ -159,32 +159,48 @@ func RegisterRoomEvents(r *room.ServerRoom) {
 	// 玩家此时已注册, 异步踢出与同步踢出的可观察语义一致 (否决表现为
 	// "进入后被立即踢出并附理由", 契约已如此定义).
 	event.Register(r.EventManage, func(ev *event.PlayerJoinEvent) {
+		if ev == nil || ev.Player == nil {
+			return
+		}
+		p := ev.Player
+		originalConnection := p.Con()
+		confirm := func() {
+			if connection, ok := originalConnection.(interface{ ConfirmPluginAdmission() }); ok {
+				connection.ConfirmPluginAdmission()
+			}
+		}
 		h := Default()
-		if h == nil || ev == nil || ev.Player == nil {
+		if h == nil {
+			confirm()
 			return
 		}
 		roomCode := r.GameSession.RoomID
-		info := PlayerInfoOf(ev.Player)
+		info := PlayerInfoOf(p)
 
 		if !h.HasVetoConsult(EventPlayerJoin) {
 			h.EmitPlayerJoinObserve(roomCode, info)
+			confirm()
 			return
 		}
-		// 预构造: eventId/occurredAt 锚定玩家注册时刻
 		je := buildPlayerJoinEvent(roomCode, info, time.Now())
 		body := jsonutil.ToJSON(je)
-		go func(p *player.Player) {
+		go func() {
 			defer func() {
 				if x := recover(); x != nil {
 					log.Errorf("[Plugin]", "player.join admission panic: {0}", x)
 				}
 			}()
-			if d := h.AdmitPlayerJoinBody([]byte(body)); !d.Allowed {
-				p.KickPlayer(d.Reason, 0)
+			decision := h.AdmitPlayerJoinBody([]byte(body))
+			if p.Con() != originalConnection {
+				return
+			}
+			if !decision.Allowed {
+				p.KickPlayer(decision.Reason, 0)
 				return
 			}
 			h.EmitPlayerJoinPrebuilt(je.EventID, body)
-		}(ev.Player)
+			confirm()
+		}()
 	})
 
 	// --- v2: player.leave (观察) ---

@@ -107,6 +107,9 @@ func (r *ServerRoom) registerDefaultEvents() {
 					ToFile(fmt.Sprintf("%v.json", info["Position"])).WriteFileBytes(b)
 			}
 		}
+		if connection, ok := p.Con().(interface{ ConfirmRoomAdmission() }); ok {
+			connection.ConfirmRoomAdmission()
+		}
 	})
 
 	// --- registerPlayerLeaveEvent ---

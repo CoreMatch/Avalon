@@ -399,3 +399,51 @@ func TestControlRoomFacade(t *testing.T) {
 		t.Fatalf("settings 未生效: %v", body["mapName"])
 	}
 }
+
+func TestBattleroomGuidanceConfirmsAdmissionOncePerSession(t *testing.T) {
+	gw, base, client, _ := controlFixture(t)
+	send := make(chan string, 3)
+	for _, sessionID := range []string{"11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"} {
+		session := gw.Registry().Register(sessionID, nil)
+		guidanceURL := base + "/sessions/" + session.ID + "/battleroom-guidance"
+		args := map[string]string{"locale": "zh"}
+		confirm := func(locale string) { send <- locale }
+		session.ConfirmBattleroom(confirm)
+		resp, _ := doJSON(t, client, http.MethodPut, guidanceURL, args)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("pending identity gave %d", resp.StatusCode)
+		}
+		if err := session.bind("player", "identity-"+sessionID); err != nil {
+			t.Fatal(err)
+		}
+		resp, _ = doJSON(t, client, http.MethodPut, guidanceURL, args)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("binding alone gave %d", resp.StatusCode)
+		}
+		session.ConfirmBattleroom(confirm)
+		for range 2 {
+			resp, _ = doJSON(t, client, http.MethodPut, guidanceURL, args)
+			if resp.StatusCode != http.StatusNoContent {
+				t.Fatalf("confirmed admission gave %d", resp.StatusCode)
+			}
+		}
+		select {
+		case locale := <-send:
+			if locale != args["locale"] {
+				t.Fatalf("guidance locale = %q", locale)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("guidance was not queued")
+		}
+		session.close()
+		resp, _ = doJSON(t, client, http.MethodPut, guidanceURL, args)
+		if resp.StatusCode != http.StatusGone {
+			t.Fatalf("closed session gave %d", resp.StatusCode)
+		}
+	}
+	select {
+	case <-send:
+		t.Fatal("retry delivered duplicate guidance")
+	case <-time.After(50 * time.Millisecond):
+	}
+}

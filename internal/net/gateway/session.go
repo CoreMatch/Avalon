@@ -53,6 +53,9 @@ type Session struct {
 	playerID string // BOUND 后的游戏 UUID (JWT sub)
 	jti      string // 消费掉的令牌 ID (幂等重试用)
 
+	battleroomGuidance func(string)
+	guidanceQueued     bool
+
 	// stopTimer 取消 pending 超时定时器 (绑定时调用)
 	stopTimer func()
 	// onClose 超时/失效时关闭底层连接, 由注册方注入
@@ -125,6 +128,34 @@ func (s *Session) bind(playerID, jti string) error {
 	}
 }
 
+// ConfirmBattleroom attaches the private guidance sender to this admitted connection.
+func (s *Session) ConfirmBattleroom(send func(string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state == StateBound && !s.guidanceQueued {
+		s.battleroomGuidance = send
+	}
+}
+
+func (s *Session) queueBattleroomGuidance(locale string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state == StateClosed {
+		return false, ErrSessionExpired
+	}
+	if s.guidanceQueued {
+		return true, nil
+	}
+	if s.battleroomGuidance == nil {
+		return false, nil
+	}
+	send := s.battleroomGuidance
+	s.battleroomGuidance = nil
+	s.guidanceQueued = true
+	go send(locale)
+	return true, nil
+}
+
 // close 标记 CLOSED 并断开底层连接 (超时路径)
 func (s *Session) close() {
 	s.mu.Lock()
@@ -133,6 +164,7 @@ func (s *Session) close() {
 		return
 	}
 	s.state = StateClosed
+	s.battleroomGuidance = nil
 	onClose := s.onClose
 	s.mu.Unlock()
 	if onClose != nil {
@@ -215,6 +247,7 @@ func (r *Registry) Remove(id string) {
 		s.mu.Lock()
 		if s.state != StateClosed {
 			s.state = StateClosed
+			s.battleroomGuidance = nil
 			if s.stopTimer != nil {
 				s.stopTimer()
 			}

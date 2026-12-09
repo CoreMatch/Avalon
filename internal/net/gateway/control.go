@@ -100,6 +100,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("GET /v1/health", g.handleHealth)
 	mux.HandleFunc("GET /v1/rooms", g.handleRooms)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/identity", g.handleIdentity)
+	mux.HandleFunc("PUT /v1/sessions/{sessionID}/battleroom-guidance", g.handleBattleroomGuidance)
 	mux.HandleFunc("POST /v1/rooms/create", g.handleCreateRoom)
 	mux.HandleFunc("GET /v1/rooms/{code}", g.handleGetRoom)
 	mux.HandleFunc("DELETE /v1/rooms/{code}", g.handleDeleteRoom)
@@ -226,6 +227,29 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 
 	log.Clog("[Cascade] session {0} bound to player {1}", sessionID, claims.Sub)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (g *Gateway) handleBattleroomGuidance(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Locale string `json:"locale"`
+	}
+	if err := decodeBody(w, r, &request); err != nil {
+		return
+	}
+	session := g.registry.Get(r.PathValue("sessionID"))
+	if session == nil {
+		writeErr(w, http.StatusNotFound, CodeSessionNotFound, "session not found")
+		return
+	}
+	confirmed, err := session.queueBattleroomGuidance(request.Locale)
+	switch {
+	case err != nil:
+		writeErr(w, http.StatusGone, CodeSessionExpired, "session is closed")
+	case !confirmed:
+		w.WriteHeader(http.StatusAccepted)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // --- 房间门面 (最小可用, DECISIONS D-20) ---

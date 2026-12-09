@@ -76,6 +76,8 @@ type GameVersionServer struct {
 	// connID helper 协议里的连接 ID, 构造时分配
 	connID string
 
+	admissionChecks atomic.Uint32
+
 	// permissionStatus 对应 permissionStatus, 初始 InitialConnection
 	permissionStatus core.ServerStatus
 
@@ -378,6 +380,50 @@ func (g *GameVersionServer) mapDeliveryOutcome() (int64, string) {
 		return size, "client refused or failed to load map"
 	}
 	return size, ""
+}
+
+const (
+	roomAdmission = 1 << iota
+	pluginAdmission
+)
+
+// ConfirmRoomAdmission records that the engine joined the player and local room
+// policy accepted them.
+func (g *GameVersionServer) ConfirmRoomAdmission() {
+	g.confirmAdmission(roomAdmission)
+}
+
+// ConfirmPluginAdmission records that the plugin admission stage accepted the player.
+func (g *GameVersionServer) ConfirmPluginAdmission() {
+	g.confirmAdmission(pluginAdmission)
+}
+
+func (g *GameVersionServer) confirmAdmission(check uint32) {
+	const required = roomAdmission | pluginAdmission
+	previous := g.admissionChecks.Or(check)
+	if previous == required || previous|check != required {
+		return
+	}
+	if channel := g.ConnectionAgreement.Channel; channel != nil && channel.Gate != nil {
+		if gate, ok := channel.Gate.(interface{ ConfirmBattleroom(func(string)) }); ok {
+			gate.ConfirmBattleroom(g.sendBattleroomGuidance)
+		}
+		return
+	}
+	if global.Config.DirectChatSignInURL == "" {
+		go g.sendBattleroomGuidance("")
+	}
+}
+
+func (g *GameVersionServer) sendBattleroomGuidance(locale string) {
+	if g.ConnectionAgreement.IsClosed() {
+		return
+	}
+	message := "Use /help to see this room's commands and how to use them."
+	if locale == "zh" {
+		message = "输入 /help 查看当前房间可用的命令和用法。"
+	}
+	_ = g.SendSystemMessage(message)
 }
 
 // ReceiveChat 对应 receiveChat
