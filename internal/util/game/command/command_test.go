@@ -117,6 +117,27 @@ func TestManyArguments(t *testing.T) {
 	}
 }
 
+func TestPlayerSlashQuotedArgument(t *testing.T) {
+	h := NewHandler("/")
+	var received []string
+	h.RegisterWith("inspect", "<target>", "", func(args []string, _ any) {
+		received = append(received, args...)
+	})
+	for _, input := range []string{`/avalon:inspect "team: East Wing"`, `/avalon:inspect "team:East"`} {
+		if reply := h.HandlePlayerSlash(input, nil).PlayerReply(); reply != "" {
+			t.Fatalf("valid argument returned %q", reply)
+		}
+	}
+	for _, input := range []string{`/avalon:inspect "team: East Wing`, `/avalon:inspect team: East Wing"`} {
+		if reply := h.HandlePlayerSlash(input, nil).PlayerReply(); !strings.Contains(reply, "Usage: /inspect <target>") || !strings.Contains(reply, "/help") {
+			t.Fatalf("invalid arguments returned %q", reply)
+		}
+	}
+	if len(received) != 2 || received[0] != "team: East Wing" || received[1] != "team:East" {
+		t.Fatalf("arguments received: %q", received)
+	}
+}
+
 // TestOptionalAllowsOmit 可选参数可以省略
 func TestOptionalAllowsOmit(t *testing.T) {
 	h := NewHandler("")

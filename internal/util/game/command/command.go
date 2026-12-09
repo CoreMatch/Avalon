@@ -164,17 +164,19 @@ func (h *Handler) run(commandstr, argstr string, params any) *CommandResponse {
 			break
 		}
 
-		next := strings.Index(argstr, " ")
+		next := firstArgumentEnd(argstr)
 		if next == -1 {
+			return &CommandResponse{Type: FewArguments, Command: cmd, RunCommand: commandstr}
+		}
+		if next == len(argstr) {
 			if !satisfied {
 				return &CommandResponse{Type: FewArguments, Command: cmd, RunCommand: commandstr}
 			}
-			result = append(result, argstr)
+			result = append(result, strings.ReplaceAll(argstr, "\"", ""))
 			break
 		}
-		arg := splitOutsideQuotesFirst(argstr)
-		argstr = argstr[len(arg)+1:]
-		result = append(result, strings.ReplaceAll(arg, "\"", ""))
+		result = append(result, strings.ReplaceAll(argstr[:next], "\"", ""))
+		argstr = argstr[next+1:]
 		index++
 	}
 
@@ -186,18 +188,23 @@ func (h *Handler) run(commandstr, argstr string, params any) *CommandResponse {
 	return &CommandResponse{Type: Valid, Command: cmd, RunCommand: commandstr}
 }
 
-// splitOutsideQuotesFirst 等价于 argstr.split(" (?=([^\"]*\"[^\"]*\")*[^\"]*$)")[0]
-func splitOutsideQuotesFirst(s string) string {
-	for i := 0; i < len(s); i++ {
-		if s[i] == ' ' && countQuotes(s[i+1:])%2 == 0 {
-			return s[:i]
+// firstArgumentEnd finds the next unquoted separator or reports an unclosed quote.
+func firstArgumentEnd(s string) int {
+	quoted := false
+	for i, ch := range s {
+		switch ch {
+		case '"':
+			quoted = !quoted
+		case ' ':
+			if !quoted {
+				return i
+			}
 		}
 	}
-	return s
-}
-
-func countQuotes(s string) int {
-	return strings.Count(s, "\"")
+	if quoted {
+		return -1
+	}
+	return len(s)
 }
 
 // RemoveCommand 删除命令
