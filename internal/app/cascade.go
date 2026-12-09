@@ -59,6 +59,7 @@ func loadCascadeGateway() error {
 		BackendID:          cfg.CascadeBackendID,
 		RoomCode:           roomCode,
 		CommandCutover:     cfg.CommandCutover,
+		RequireChatSignIn:  cfg.DirectChatSignInURL != "",
 		TrustMode:          trustMode,
 		TrustedIPs:         trustedIPs,
 		PinnedFingerprints: fingerprints,

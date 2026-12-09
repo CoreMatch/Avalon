@@ -25,7 +25,8 @@ type Config struct {
 	// RoomCode 对 Cascade 暴露的唯一房间码 (已含空值回落)
 	RoomCode string
 
-	CommandCutover bool
+	CommandCutover    bool
+	RequireChatSignIn bool
 
 	// TrustMode 信任档位 (open/ip/pinned, DECISIONS D-24)
 	TrustMode TrustMode
@@ -75,6 +76,9 @@ func New(cfg Config, jti *JtiStore) (*Gateway, error) {
 	}
 	if cfg.ControlAddr == "" {
 		return nil, errors.New("gateway: control listen address is required")
+	}
+	if (cfg.RequireChatSignIn || cfg.CommandCutover) && cfg.TrustMode == TrustOpen {
+		return nil, errors.New("gateway: chat sign-in and command cutover require cascadeTrustMode ip or pinned")
 	}
 
 	// 档位相关的配置校验 (DECISIONS D-24):

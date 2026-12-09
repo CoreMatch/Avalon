@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,6 +66,36 @@ func TestTrustOpenAcceptsAnySource(t *testing.T) {
 	}
 	if gw.Registry().Get(sessionID) == nil {
 		t.Fatal("会话应登记")
+	}
+}
+
+func TestChatSignInRequiresTrustedCascadeGateway(t *testing.T) {
+	for _, opts := range []struct {
+		name    string
+		cutover bool
+		signIn  bool
+	}{
+		{name: "cutover", cutover: true},
+		{name: "sign-in guidance", signIn: true},
+	} {
+		t.Run(opts.name, func(t *testing.T) {
+			cfg := Config{
+				BackendID: "backend-t", RoomCode: "GW01", ControlAddr: "127.0.0.1:0",
+				CommandCutover: opts.cutover, RequireChatSignIn: opts.signIn,
+			}
+			jti := NewJtiStore(mustJtiStore(t))
+			if _, err := New(cfg, jti); err == nil || !strings.Contains(err.Error(), "cascadeTrustMode ip or pinned") {
+				t.Fatalf("open gateway returned %v", err)
+			}
+			allowList, err := ParseIPAllowList([]string{"127.0.0.1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.TrustMode, cfg.TrustedIPs = TrustIP, allowList
+			if _, err := New(cfg, jti); err != nil {
+				t.Fatalf("IP-restricted gateway returned %v", err)
+			}
+		})
 	}
 }
 
