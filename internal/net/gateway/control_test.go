@@ -413,7 +413,7 @@ func TestBattleroomGuidanceConfirmsAdmissionOncePerSession(t *testing.T) {
 		confirm := func(locale string) { send <- locale }
 		session.ConfirmBattleroom(confirm)
 		resp, _ := doJSON(t, client, http.MethodPut, guidanceURL, args)
-		if resp.StatusCode != http.StatusAccepted {
+		if resp.StatusCode != http.StatusAccepted || resp.Header.Get("Cascade-Room-Code") != "" {
 			t.Fatalf("pending identity gave %d", resp.StatusCode)
 		}
 		if err := session.bind("player", "identity-"+sessionID); err != nil {
@@ -426,8 +426,8 @@ func TestBattleroomGuidanceConfirmsAdmissionOncePerSession(t *testing.T) {
 		session.ConfirmBattleroom(confirm)
 		for range 2 {
 			resp, _ = doJSON(t, client, http.MethodPut, guidanceURL, args)
-			if resp.StatusCode != http.StatusNoContent {
-				t.Fatalf("confirmed admission gave %d", resp.StatusCode)
+			if resp.StatusCode != http.StatusNoContent || resp.Header.Get("Cascade-Room-Code") != "GW01" {
+				t.Fatalf("confirmed admission gave %d with room %q", resp.StatusCode, resp.Header.Get("Cascade-Room-Code"))
 			}
 		}
 		select {

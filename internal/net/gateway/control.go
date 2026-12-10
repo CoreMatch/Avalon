@@ -304,6 +304,7 @@ func (g *Gateway) handleBattleroomGuidance(w http.ResponseWriter, r *http.Reques
 	case !confirmed:
 		w.WriteHeader(http.StatusAccepted)
 	default:
+		w.Header().Set("Cascade-Room-Code", g.cfg.RoomCode)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
