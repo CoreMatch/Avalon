@@ -852,10 +852,20 @@ func (g *GameVersionRelay) AddRelaySend(p *packet.Packet) {
 
 	typeInt := inStream.ReadInt()
 	bytes := inStream.ReadStreamBytes()
+	sendPacketData := packet.NewPacketFromInt(int(typeInt), bytes)
+	if sendPacketData.EqualsType(packettype.CHAT) {
+		chat := gameio.NewGameInputStreamFromPacket(sendPacketData, 0)
+		message := chat.ReadString()
+		chat.Skip(1)
+		if sender := chat.ReadIsString(); sender != "" &&
+			(strings.HasPrefix(message, "/") || g.DirectChatSignInNotice(global.Config.DirectChatSignInURL) != "") {
+			// The direct host CHAT frame owns command handling and private sign-in guidance.
+			return
+		}
+	}
 
 	abstractNetConnect, _ := g.room.GetAbstractNetConnect(target)
 
-	sendPacketData := packet.NewPacketFromInt(int(typeInt), bytes)
 	if abstractNetConnect != nil {
 		abstractNetConnect.SendPacket(sendPacketData)
 	}

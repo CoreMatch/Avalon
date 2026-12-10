@@ -629,6 +629,85 @@ func TestRelaySlashChatDoesNotReachHost(t *testing.T) {
 	}
 }
 
+func TestRelayHostForwardsOnlyPermittedChat(t *testing.T) {
+	hostType, host, hostWriter := newRelayConnect(t, "127.0.0.1")
+	driveToCertifiedEnd(t, hostType, host, "owner", "0011223344556677")
+	_ = hostType.ProcessConnect(typeReplyPacket("new"))
+	t.Cleanup(host.Room().Re)
+
+	playerType, guest, guestWriter := newRelayConnect(t, "127.0.0.2")
+	driveToCertifiedEnd(t, playerType, guest, "guest", "2233445566778899")
+	_ = playerType.ProcessConnect(typeReplyPacket(host.Room().ID))
+	if err := playerType.ProcessConnect(registerPlayerPacket("guest", "2233445566778899")); err != nil {
+		t.Fatal(err)
+	}
+
+	const entry = "https://accounts.example.test/register"
+	prior := global.Config.DirectChatSignInURL
+	t.Cleanup(func() { global.Config.DirectChatSignInURL = prior })
+	chat := func(message, sender string) *packet.Packet {
+		o := gameio.NewGameOutputStream()
+		o.WriteString(message)
+		_ = o.WriteByte(3)
+		o.WriteIsString(sender)
+		o.WriteInt(-1)
+		o.WriteInt(-1)
+		return o.CreatePacket(packettype.CHAT)
+	}
+	send := func(p *packet.Packet) {
+		t.Helper()
+		if err := hostType.ProcessConnect(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct {
+		name, entry, message, sender string
+		forwarded                    bool
+	}{
+		{"ordinary host chat", "", "hello", host.Name(), true},
+		{"slash command", "", "/help", host.Name(), false},
+		{"unsigned host chat", entry, "hello", host.Name(), false},
+		{"unsigned guest chat", entry, "hello", guest.Name(), false},
+		{"host engine notification", entry, "Room status changed", "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			global.Config.DirectChatSignInURL = test.entry
+			before := guestWriter.countType(packettype.CHAT)
+			p := chat(test.message, test.sender)
+			wrapper := gameio.NewGameOutputStream()
+			wrapper.WriteInt(guest.Site())
+			wrapper.WriteInt(int32(p.Type.TypeInt()))
+			wrapper.WriteInt(int32(len(p.Bytes)))
+			wrapper.WriteBytes(p.Bytes)
+			send(wrapper.CreatePacket(packettype.PACKET_FORWARD_CLIENT_TO))
+			got := guestWriter.countType(packettype.CHAT) - before
+			if got > 1 || (got == 1) != test.forwarded {
+				t.Fatalf("guest got %d chat packets, expected forwarding=%t", got, test.forwarded)
+			}
+		})
+	}
+	hostBefore, guestBefore := len(hostWriter.snapshot()), len(guestWriter.snapshot())
+	send(chat("/help", host.Name()))
+	hostReplies := hostWriter.snapshot()[hostBefore:]
+	if len(hostReplies) != 1 || !strings.Contains(
+		gameio.NewGameInputStreamFromPacket(hostReplies[0], 0).ReadString(), entry,
+	) || len(guestWriter.snapshot()) != guestBefore {
+		t.Fatal("unsigned host did not receive exactly one private registration reply")
+	}
+	hostBefore, guestBefore = len(hostWriter.snapshot()), len(guestWriter.snapshot())
+	guestChat := gameio.NewGameOutputStream()
+	guestChat.WriteString("/help")
+	if err := playerType.ProcessConnect(guestChat.CreatePacket(packettype.CHAT_RECEIVE)); err != nil {
+		t.Fatal(err)
+	}
+	guestReplies := guestWriter.snapshot()[guestBefore:]
+	if len(guestReplies) != 1 || !strings.Contains(
+		gameio.NewGameInputStreamFromPacket(guestReplies[0], 0).ReadString(), entry,
+	) || len(hostWriter.snapshot()) != hostBefore {
+		t.Fatal("unsigned guest did not receive exactly one private registration reply")
+	}
+}
+
 func TestRelayCutoverDisplaysLegacyPrefixAsLiteralChat(t *testing.T) {
 	hostType, host, hostWriter := newRelayConnect(t, "127.0.0.1")
 	driveToCertifiedEnd(t, hostType, host, "owner", "0011223344556677")
