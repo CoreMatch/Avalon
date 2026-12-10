@@ -351,7 +351,12 @@ func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 		if !c.isAdmin(p) {
 			return
 		}
-		c.room.IsMixPlayer = strings.EqualFold(args[0], "on")
+		enabled, reply := cmd.ParsePlayerToggle("am", args[0])
+		if reply != "" {
+			_ = p.SendSystemMessage(reply)
+			return
+		}
+		c.room.IsMixPlayer = enabled
 		if c.room.IsMixPlayer {
 			// 上游: for site in 0..maxPlayer { n.k(site)?.r = site } —— 引擎队伍重置
 		}
@@ -542,7 +547,12 @@ func (c *clientCommands) registerGameCommandX(h *cmd.Handler) {
 		if !c.isAdmin(p) {
 			return
 		}
-		c.room.Sync = strings.EqualFold(args[0], "on")
+		enabled, reply := cmd.ParsePlayerToggle("sync", args[0])
+		if reply != "" {
+			_ = p.SendSystemMessage(reply)
+			return
+		}
+		c.room.Sync = enabled
 		state := "禁止"
 		if c.room.Sync {
 			state = "启用"
@@ -689,7 +699,12 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 		if !c.isAdmin(p) {
 			return
 		}
-		c.room.MuteAll = strings.EqualFold(args[0], "on")
+		enabled, reply := cmd.ParsePlayerToggle("allmute", args[0])
+		if reply != "" {
+			_ = p.SendSystemMessage(reply)
+			return
+		}
+		c.room.MuteAll = enabled
 		state := "禁用"
 		if c.room.MuteAll {
 			state = "启用"

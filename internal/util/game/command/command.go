@@ -131,9 +131,25 @@ func (r *CommandResponse) PlayerReply() string {
 		if r.Command.ParamText != "" {
 			usage += " " + r.Command.ParamText
 		}
-		return "Invalid arguments. Usage: " + usage + ". Type /help to see available commands."
+		return invalidPlayerArguments(usage)
 	default:
 		return ""
+	}
+}
+
+func invalidPlayerArguments(usage string) string {
+	return "Invalid arguments. Usage: " + usage + ". Type /help to see available commands."
+}
+
+// ParsePlayerToggle validates the argument to a player command that takes on or off.
+func ParsePlayerToggle(name, argument string) (enabled bool, reply string) {
+	switch strings.ToLower(argument) {
+	case "on":
+		return true, ""
+	case "off":
+		return false, ""
+	default:
+		return false, invalidPlayerArguments("/" + name + " <on/off>")
 	}
 }
 

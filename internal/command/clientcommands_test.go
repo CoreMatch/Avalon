@@ -151,7 +151,10 @@ func TestClientSync(t *testing.T) {
 	if !r.Sync {
 		t.Fatal("sync on 应开启同步")
 	}
-	_ = cs
+	h.HandlePlayerSlash("/sync of", ps[0])
+	if !r.Sync || !strings.Contains(cs[0].text(), "Usage: /sync <on/off>. Type /help") {
+		t.Fatalf("invalid /sync argument changed the room or omitted help: %q", cs[0].text())
+	}
 }
 
 // TestClientAllmute 全体禁言开关
@@ -165,6 +168,10 @@ func TestClientAllmute(t *testing.T) {
 	}
 	if !strings.Contains(cs[0].text(), "全体禁言") {
 		t.Fatalf("应有确认消息: %q", cs[0].text())
+	}
+	h.HandlePlayerSlash("/allmute of", ps[0])
+	if !r.MuteAll || !strings.Contains(cs[0].text(), "Usage: /allmute <on/off>. Type /help") {
+		t.Fatalf("invalid /allmute argument changed the room or omitted help: %q", cs[0].text())
 	}
 	h.HandleMessageWith("/allmute off", ps[0])
 	if r.MuteAll {
@@ -181,11 +188,14 @@ func TestClientAm(t *testing.T) {
 	if !r.IsMixPlayer {
 		t.Fatal("am on 应开启混战")
 	}
+	h.HandlePlayerSlash("/am of", ps[0])
+	if !r.IsMixPlayer || !strings.Contains(cs[0].text(), "Usage: /am <on/off>. Type /help") {
+		t.Fatalf("invalid /am argument changed the room or omitted help: %q", cs[0].text())
+	}
 	h.HandleMessageWith("/am off", ps[0])
 	if r.IsMixPlayer {
 		t.Fatal("am off 应关闭混战")
 	}
-	_ = cs
 }
 
 // TestClientIunit 设置玩家初始单位

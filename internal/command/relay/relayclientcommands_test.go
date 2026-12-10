@@ -304,6 +304,12 @@ func TestRelayCmdSync(t *testing.T) {
 	if !host.Room().SyncFlag {
 		t.Fatal(".sync on 后 SyncFlag 应为 true")
 	}
+	before = w.count()
+	handler.HandlePlayerSlash("/sync of", host)
+	if msgs := w.messagesAfter(before); !host.Room().SyncFlag || len(msgs) != 1 ||
+		!strings.Contains(msgs[0], "Usage: /sync <on/off>. Type /help") {
+		t.Fatalf("invalid /sync argument changed the room or omitted its private help: %v", msgs)
+	}
 }
 
 func TestRelayCmdSyncNonAdminGetsPrivateDenial(t *testing.T) {

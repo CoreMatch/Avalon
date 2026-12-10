@@ -83,7 +83,12 @@ func RegisterRelayClientCommands(handler *cmd.Handler) {
 			return
 		}
 		if isAdmin(con) {
-			con.Room().SyncFlag = args[0] == "on"
+			enabled, reply := cmd.ParsePlayerToggle("sync", args[0])
+			if reply != "" {
+				sendMsg(con, reply)
+				return
+			}
+			con.Room().SyncFlag = enabled
 			state := "启用"
 			if !con.Room().SyncFlag {
 				state = "禁止"
