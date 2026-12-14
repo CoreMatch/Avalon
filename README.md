@@ -23,6 +23,17 @@ Avalon is a dedicated-server runtime for Rusted Warfare 1.15 / protocol 176. It 
 - [Armorial Contract](https://github.com/CoreMatch/MC-Contract) — canonical integration contracts
 - [Armorial Wiki](https://wiki.mcnb.dev/) — ecosystem deployment and development guides
 
+## Build locally
+
+Use the Go version in [go.mod](go.mod). Build the gateway and run its checks from this checkout.
+
+```bash
+go build -o avalon ./cmd/avalon
+go test ./...
+```
+
+For a runnable match package, use a v4-compatible Avalon-Helper build under JDK 17 and follow the [distribution guide](docs/DISTRIBUTION.md).
+
 ## Limits
 
 Avalon is not pure Go, an official Rusted Warfare server, or a promise of upstream feature parity; real matches require Avalon-Helper.

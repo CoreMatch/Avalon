@@ -23,6 +23,17 @@ Avalon 是面向 Rusted Warfare 1.15 / 协议 176 的专用服务端运行时。
 - [Armorial 契约](https://github.com/CoreMatch/MC-Contract) — 权威集成契约
 - [Armorial Wiki](https://wiki.mcnb.dev/) — 生态部署与开发指南
 
+## 本地构建
+
+使用 [go.mod](go.mod) 指定的 Go 版本。在该检出中构建网关并运行检查。
+
+```bash
+go build -o avalon ./cmd/avalon
+go test ./...
+```
+
+要打包真实对局环境，使用 JDK 17 构建支持 v4 的 Avalon-Helper，再按[分发指南](docs/DISTRIBUTION.md)组装。
+
 ## 使用边界
 
 Avalon 并非纯 Go 实现、官方 Rusted Warfare 服务端，也不承诺与上游功能完全对等；真正的对局需要 Avalon-Helper。
