@@ -64,8 +64,7 @@ cd avalon-<version>-linux-<arch>
    replays 都在里面）；
 4. 重新启动。
 
-只升 Go 二进制或只升 avalon-helper.jar 均可（两者经 stdin/stdout 线协议解耦，
-版本与字段以 `docs/HELPER-PROTOCOL.md` 为准）。
+Go 二进制与 helper 通过 stdin/stdout 协议握手。当前两者均要求 v4。跨协议版本升级时同时更换两个组件，字段与兼容规则见 [Helper 协议](HELPER-PROTOCOL.md)。
 
 > 注：退出时 Go 与 helper 会先后写配置，Go 侧在 helper 退出后最后写回，
 > 保证 `gameHelperPath` 等 Go 独有键不丢。
@@ -77,8 +76,8 @@ cd avalon-<version>-linux-<arch>
 本工作区中两个仓库并列于 `rw/`，因此从 Avalon 仓库根目录可用 `$PWD/../Avalon-Helper`。
 
 ```sh
-# Avalon 仓库根目录: 先构建同级检出中的引擎壳
-(cd ../Avalon-Helper && JAVA_HOME=<jdk17> ./gradlew :Helper:jar)
+# 先将 JAVA_HOME 指向已安装的 JDK 17。
+(cd ../Avalon-Helper && ./gradlew :Helper:jar)
 
 # Avalon 仓库根目录
 AVALON_HELPER_REPO="$PWD/../Avalon-Helper" ./dist/build-dist.sh   # 产出 dist/out/avalon-*.tar.gz

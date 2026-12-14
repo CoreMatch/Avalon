@@ -5,7 +5,7 @@ Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通�
 - **权威实现**：`internal/game/external/protocol.go`（Go 侧编解码与校验）。本文档与之
   一一对应；若两者不一致，以 `protocol.go` 为准。
 - **helper 侧参考实现**：Avalon-Helper 仓库（SamuelCheston/Avalon-Helper）`Helper/` 模块（`HelperMain.kt` 协议主循环 +
-  `GoBridge.kt` 引擎桥接，v2 与 v2-ext 全部操作）。构建与部署见
+  `GoBridge.kt` 引擎桥接，处理 v4 请求与扩展操作）。构建与部署见
   `README.md`「安装并接入外部游戏内核」。
 - **协议版本**：`ProtocolVersion = 4`。握手时版本不一致直接失败，不做尽力兼容。
   升级协议时递增该值。
@@ -152,19 +152,18 @@ v2-ext 扩展：`room.addai` 应答里的 AI 档案额外携带 **`position`** �
 
 ### 版本与向后兼容
 
-- **扩展版本记为 v2-ext**：它不是新的线协议版本——v4 下信封、
-  世代号、传输格式与 v2 完全一致，只是**新增**了五个操作名、两个请求字段（`position`、
-  `settings`）与两个应答字段（`result`、`ai`）。v2 现有操作不受任何影响。
+- **v2-ext** 是扩展组的沿用名称。当前连接采用 v4 信封、世代号和传输格式。
+  扩展包含五个操作名、两个请求字段（`position`、`settings`）与两个应答字段（`result`、`ai`）。
   （前四项为 D-9 扩展；`room.settings` 与 `ai` 应答字段为 Cascade 对接期补充，
   DECISIONS D-15/D-20。）
-- **只实现了 v2 的 helper**（未声明支持 v2-ext）收到这五个操作时，应应答：
+- **已通过 v4 握手的 helper**收到无法提供的扩展操作时，应答：
 
   ```json
   {"v":4,"type":"response","gen":1,"id":1,"ok":false,"error":"unsupported"}
   ```
 
   Go 侧把 `error:"unsupported"` 归一为 `game.ErrUnsupported` 并**降级为空操作、仅记日志**：
-  不 panic、不断开连接、不影响 v2 功能。
+  其余 v4 操作继续可用。
 - 未配置 helper 时，Go 侧根本不会发起这些操作（走既有降级路径：`ErrNotPortable` /
   空操作 + 日志），行为与扩展引入前一致。
 
