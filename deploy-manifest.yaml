@@ -82,19 +82,22 @@ facts:
   migration:
     mode: none
   data_dirs:
-    # 配置与运行数据在 <basePath>/data（Config.json 位于 data/ 下，
-    # internal/data/bean/configs.go:171 file.GetFolder("/data").ToFile("Config.json")；
-    # Cascade jti 持久化 data/CascadeJti.bin，README）。
-    # basePath 由 baremetal.install.shared_data 注入为部署根下的共享目录：
-    # 配置/地图/模组/运行数据不随版本升级重置（2026-11-08 实测修复）。
-    - ./data
+    # 路径一律相对部署根（baremetal.install.root，即 /www/wwwroot/avl）——
+    # 与 baremetal.protected_paths 同基准。配置与运行数据实际在
+    # <root>/shared/data（basePath 由 baremetal.install.shared_data 注入为
+    # shared，internal/data/bean/configs.go file.GetFolder("/data")
+    # .ToFile("Config.json")；Cascade jti 持久化 data/CascadeJti.bin，README）。
+    # 数据树不随版本升级重置（2026-11-08 实测修复）。
+    - shared/data
   config:
-    # JSON 配置（另有 ConfigServer.json 等一族）；无版本字段。
+    # JSON 配置（另有 ConfigServer.json 等一族）；无版本字段。路径同样
+    # 相对部署根（2b7d81b 后的现场口径，原 `data/Config.json` 为相对
+    # shared 基准的旧写法，与 install root 下实际布局不符，已统一）。
     # 在位形态要求：gameHelperPath=./avalon-helper.jar（helper 接上）、
     # cascadeEnable=true、cascadeControlAddr 127.0.0.1:5125、cascadeBackendId
     # 与 Cascade 侧 default_backend_id 一致。退回无 helper 形态即 gameHelperPath
     # 留空，届时 smoke 的 helper-ready 会失败，须与清单同批变更。
-    - path: data/Config.json
+    - path: shared/data/Config.json
       template_version: "unknown"
   static_assets: ""
 
@@ -107,10 +110,9 @@ baremetal:
   # 不纳入：shared/avalon-helper.jar 23M（Helper 交付物、非本单元产物、版本切换
   # 从不重写，进基线只会把每份快照抬到 23M+）；current/、releases/、incoming/、
   # .cupbearer*（编排器自有布局与记账）。
-  # 口径偏差（如实记录，本段不改 facts）：facts.config 写 `data/Config.json`、
-  # facts.data_dirs 写 `./data`，是相对 shared 基准的旧口径；现场实际路径是
-  # shared/data/Config.json（install root 下没有 data/）。facts 侧的修正属清单
-  # 语义变更，另议。
+  # 口径已统一：facts.config / facts.data_dirs 现均相对 install root
+  # （shared/data/…），与本段 protected_paths 同基准，现场路径核对一致
+  # （install root 下没有裸 data/）。
   protected_paths:
     - shared/data
   process:
