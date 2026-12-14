@@ -1,16 +1,16 @@
 # Avalon 部署声明（deploy-manifest v1）
 # schema 依据：HA-Cupbearer internal/manifest/（SchemaVersion=1）
 #
-# 声明形态：无 helper（作者定稿形态）。
-#   - 能启动：不配置 gameHelperPath，服务照常起来（internal/app/simulation.go：
-#     留空回落无后端，与未配置行为一致）；
-#   - 健康检查能过：cascadeEnable=true 起 /v1 控制面，GET /v1/health 的
-#     ready 判据 = 游戏监听已建立；未配置 helper 时不要求 helper 存活
-#     （internal/net/gateway/control.go handleHealth、internal/app/cascade.go
-#     helperReadyProbe、README "控制面端点"表）；
-#   - 不能开局：无游戏模拟后端，开局返回 "game: no simulation backend
-#     available"（README "无 helper" 行、game.ErrNotImplemented）。
-#     接入 helper（Avalon-Helper jar）后才具备开局能力，届时另起声明。
+# 声明形态：接上 helper（生产在位形态，2026-12-14 第二段收口核实）。
+#   - shared/data/Config.json 配 gameHelperPath=./avalon-helper.jar，启动时拉起
+#     java 子进程跑 shared/avalon-helper.jar（Helper 交付物，不属本单元产物）；
+#   - cascadeEnable=true 起 /v1 控制面，GET /v1/health 的 ready 判据 = 游戏监听
+#     已建立 + helper 存活（internal/net/gateway/control.go handleHealth、
+#     internal/app/cascade.go helperReadyProbe），在位实测 200 status=ready；
+#   - 具备开局能力（helper 提供游戏模拟后端）。
+#   无 helper 形态（gameHelperPath 留空）仍能启动、但 /v1/health 恒 503
+#   BACKEND_NOT_READY、开局返回 "game: no simulation backend available"——那是
+#   作者定稿的隔离形态，非现场形态；冒烟段按在位形态断言，形态再变必须同步本清单。
 manifest_version: 1
 kind: service
 project: avalon
@@ -33,12 +33,12 @@ facts:
       port: 5125
       exposure: loopback
   health:
-    # 无 helper 形态的健康端点：/v1/rooms（控制面活着且单房间在位即 200；
-    # 2026-11-08 隔离实测）。不用 /v1/health：其 ready 判据是"游戏监听已
-    # 建立"（internal/net/gateway/control.go handleHealth + service.go
-    # SetReady），而游戏监听只在开局成功后开放（startnetservice，
-    # internal/command/start.go）——无 helper 时开局必失败，/v1/health
-    # 恒 503，这是形态边界而非故障（冒烟段把该边界断言成实测结论）。
+    # 在位形态的健康端点：/v1/rooms（控制面活着且单房间在位即 200；2026-11-08
+    # 隔离实测，2026-12-14 现场复核）。健康面只取控制面存活这一条判据，不把
+    # helper 存活叠进来——/v1/health 的 ready 额外要求游戏监听已建立 + helper
+    # 活着（internal/net/gateway/control.go handleHealth + service.go SetReady、
+    # internal/app/cascade.go helperReadyProbe），helper 抖动会让编排器误判整个
+    # 服务不健康；该更强判据放冒烟段断言（见 smoke）。
     # 前提：cascadeEnable=true（默认 false 时控制面不起，健康面不存在）。
     http:
       port_name: control
@@ -49,19 +49,24 @@ facts:
       retries: 3
   smoke:
     # 部署后冒烟（两条）：
-    # 1) 形态边界断言：/v1/health 在无 helper 形态下必须是 503
-    #    BACKEND_NOT_READY（游戏监听未建立=不能开局）。若将来接上
-    #    helper，此冒烟会失败——届时形态已变，清单必须同步更新，
-    #    不允许静默漂移。
+    # 1) 形态边界断言（在位形态=接上 helper）：/v1/health 必须 200 且
+    #    status=ready——ready 判据 = 游戏监听已建立 + helper 探针活着
+    #    （internal/net/gateway/control.go handleHealth、
+    #    internal/app/cascade.go helperReadyProbe）。若形态退回无 helper，
+    #    此冒烟会以 503 BACKEND_NOT_READY 失败——届时形态已变，清单必须
+    #    同步更新，不允许静默漂移（原断言 no-helper-boundary 断的是 503，
+    #    2026-12-14 第二段收口按 owner 裁示改为断在位的 helper-attached 形态，
+    #    生产配置与进程不动）。
     # 2) 控制面真在干活：/v1/rooms 能枚举出本服房间（单房间合规体
     #    启动即有默认房间，internal/net/gateway/rooms.go defaultRoom）。
-    - name: no-helper-boundary
+    - name: helper-ready
       method: GET
       path: /v1/health
-      expect_status: 503
+      expect_status: 200
       timeout_seconds: 10
       assert:
-        contains: BACKEND_NOT_READY
+        json_field: status
+        contains: '"status":"ready"'
     - name: control-rooms
       method: GET
       path: /v1/rooms
@@ -71,8 +76,9 @@ facts:
         json_not_empty: rooms
         contains: backendId
   depends_on: []
-  # 无数据库、无 redis、无出站服务依赖（文件存储；无 helper 形态不依赖
-  # Avalon-Helper）。
+  # 无数据库、无 redis、无出站服务依赖（文件存储）。在位形态在本单元之外依赖
+  # shared/avalon-helper.jar（Helper 交付物、由 java 子进程承载，版本切换从不
+  # 重写它，故也不进 protected_paths 基线）。
   migration:
     mode: none
   data_dirs:
@@ -84,9 +90,10 @@ facts:
     - ./data
   config:
     # JSON 配置（另有 ConfigServer.json 等一族）；无版本字段。
-    # 无 helper 形态要求：gameHelperPath 留空、cascadeEnable=true、
-    # cascadeControlAddr ":5125"、cascadeBackendId 与 Cascade 侧
-    # default_backend_id 一致。
+    # 在位形态要求：gameHelperPath=./avalon-helper.jar（helper 接上）、
+    # cascadeEnable=true、cascadeControlAddr 127.0.0.1:5125、cascadeBackendId
+    # 与 Cascade 侧 default_backend_id 一致。退回无 helper 形态即 gameHelperPath
+    # 留空，届时 smoke 的 helper-ready 会失败，须与清单同批变更。
     - path: data/Config.json
       template_version: "unknown"
   static_assets: ""

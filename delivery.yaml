@@ -43,7 +43,7 @@ projects:
       # 首次部署要新建会话与安装根，不只是换二进制：不可回滚，须人工恢复。
       change_scope: [binary, topology]
       required_capabilities: [read, create, modify, start, recover]
-      verification: ["health /v1/rooms 200", "smoke no-helper-boundary", "smoke control-rooms"]
+      verification: ["health /v1/rooms 200", "smoke helper-ready", "smoke control-rooms"]
       approval_required: true
 environments:
   production:
