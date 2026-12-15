@@ -178,6 +178,14 @@ Recorded so the next reader does not mistake them for oversights:
   policy is resolved at operation time and resolves to zero checks, i.e.
   `waiting`. Creating a room must not fail because the operator has not wired
   the plugin runtime yet.
+- **The contract markers stay where they are.** The published contract still
+  carries `x-planned: true` on `/events/room.operation.check` and
+  `/events/match.settled` ("until the Avalon runtime implements them", per its
+  own description). The runtime now does, so the three-way drift script reports
+  exactly those two events until the markers are dropped in the contract repo.
+  Removing them is an API-owner change, not an Avalon-side one, so it is left
+  as an open follow-up rather than done here; the Avalon-side check
+  (`internal/plugin/eventcatalog_test.go::TestEventCatalogDocInSync`) is green.
 
 ## Consequences
 
