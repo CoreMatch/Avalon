@@ -1,9 +1,11 @@
 package plugin
 
 import (
+	"context"
 	"sync"
 	"time"
 
+	"github.com/CoreMatch/Avalon/internal/data/bean"
 	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
@@ -32,6 +34,32 @@ func Default() *Hub {
 	defaultHubMu.RLock()
 	defer defaultHubMu.RUnlock()
 	return defaultHub
+}
+
+// ConsultOperationCheck 是竞赛操作检查的统一入口 (v1.4.0): 无 hub 时按
+// unavailable 返回 (required 检查据此停在 waiting, 不放行引擎变更).
+// 返回的 check 标签形如 "<pluginId>:room.operation.check@1".
+func ConsultOperationCheck(ctx context.Context, in bean.OperationCheckInput) (string, bean.OperationVerdict) {
+	if h := Default(); h != nil {
+		return h.ConsultOperationCheck(ctx, in)
+	}
+	return "", bean.OperationVerdict{Class: bean.VerdictUnavailable, Reason: "no plugin runtime"}
+}
+
+// OperationPolicyChecks 返回 policyVersion 绑定的有序检查列表 (无 hub = 空)
+func OperationPolicyChecks(policyVersion string) []bean.PolicyCheck {
+	if h := Default(); h != nil {
+		return h.PolicyChecks(policyVersion)
+	}
+	return nil
+}
+
+// OperationCheckBudget 返回整条检查决策的共享 deadline (无 hub = 契约默认)
+func OperationCheckBudget() time.Duration {
+	if h := Default(); h != nil {
+		return h.OperationCheckTimeout()
+	}
+	return time.Duration(DefaultAdmissionTimeoutMs) * time.Millisecond
 }
 
 // AdmitRoomCreate 是各建房路径的统一准入入口; 无 hub 时立即放行
@@ -110,6 +138,34 @@ func EmitGameOver(roomCode string, data *event.GameOverData) {
 	}
 }
 
+// SettleHostedMatch 竞赛托管房的 match.settled 发射口 (v1.4.0): 未绑定比赛
+// 身份 (常规房 / 未开赛的竞赛房) 时是空操作并返回 true —— 契约明确"未开赛
+// 即回收"不得产生 match.settled.
+//
+// 返回 false = deliver WAL 落盘失败, 调用方必须重试, 不得当作已交付.
+func SettleHostedMatch(data *event.GameOverData) bool {
+	h := Default()
+	if h == nil || h.HostedMatch() == nil {
+		return true
+	}
+	return h.SettleHostedMatchFromGameOver(data)
+}
+
+// AbandonHostedMatch 关房 / 在位租约丢失路径: 仅当已开赛且尚未结算时发射
+// outcome=abandoned.
+func AbandonHostedMatch() bool {
+	h := Default()
+	if h == nil {
+		return true
+	}
+	state := h.HostedMatch()
+	if state == nil || state.Settled() {
+		return true
+	}
+	state.MarkAbandoned()
+	return h.SettleHostedMatchFromGameOver(nil)
+}
+
 // PlayerInfoOf 从玩家实体提取契约 PlayerInfo 段.
 //
 // 只含 Avalon 实际持有的字段; 对局内数据 (战绩/位置/存活) 属引擎内部,
@@ -150,6 +206,11 @@ func RegisterRoomEvents(r *room.ServerRoom) {
 			return
 		}
 		EmitGameOver(r.GameSession.RoomID, ev.GameOverData)
+		// v1.4.0: 竞赛托管房在 game.over 之后紧接 match.settled (deliver 档,
+		// 先落盘再 ack); 常规房无绑定, 空操作.
+		if !SettleHostedMatch(ev.GameOverData) {
+			log.Warnf("[Plugin]", "match.settled handoff not durable for room {0}", r.GameSession.RoomID)
+		}
 	})
 
 	// --- v2: player.join (观察 + 授权否决) ---

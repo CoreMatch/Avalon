@@ -11,6 +11,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/external"
 	"github.com/CoreMatch/Avalon/internal/hosted"
 	"github.com/CoreMatch/Avalon/internal/net/gateway"
+	"github.com/CoreMatch/Avalon/internal/plugin"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/file/plugindata"
 	"github.com/CoreMatch/Avalon/internal/util/log"
@@ -82,6 +83,23 @@ func loadCascadeGateway() error {
 			return err
 		}
 		rooms = hosted.NewManager(cfg.CascadeHostedCapacity, launch)
+		root := filepath.Join(file.BasePath(), "data", "hosted-rooms")
+		// 竞赛子进程的 deliver 档 WAL 落在临时房间目录之外 (Root 之下),
+		// 记录活过房间回收; 回执账本同址.
+		rooms.SetOutboxRoot(filepath.Join(root, "plugin-outbox"))
+		if ledger, err := hosted.NewFileLedger(filepath.Join(root, "receipts")); err != nil {
+			log.Warnf("[Cascade]", "hosted receipt ledger unavailable, receipts stay in memory: {0}", err)
+		} else {
+			rooms.SetLedger(ledger)
+		}
+		// 操作流水线接缝: 检查咨询/策略/预算取自插件事件运行时 (hosted 不依赖
+		// plugin 包), 引擎交接走子进程控制面.
+		rooms.SetOperationHooks(hosted.OperationHooks{
+			Consult: plugin.ConsultOperationCheck,
+			Policy:  plugin.OperationPolicyChecks,
+			Budget:  plugin.OperationCheckBudget,
+			Start:   hosted.HTTPHandoff,
+		})
 	}
 	gw, err := gateway.New(gateway.Config{
 		BackendID:          cfg.CascadeBackendID,
@@ -110,6 +128,12 @@ func loadCascadeGateway() error {
 	global.CascadeGateway = gw
 	previousClose := global.CloseServerHook
 	global.CloseServerHook = func() {
+		// 竞赛托管子进程被回收 (房关闭 / 在位租约丢失) 且已开赛未结算:
+		// match.settled outcome=abandoned 必须先落盘再走拆除流程; 从未开赛的
+		// 房没有绑定比赛身份, 这里不产生任何事件 (契约要求).
+		if !plugin.AbandonHostedMatch() {
+			log.Warnf("[Cascade]", "hosted match settlement was not durable before shutdown")
+		}
 		gw.Stop()
 		if rooms != nil {
 			rooms.Stop()
