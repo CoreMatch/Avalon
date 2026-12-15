@@ -106,6 +106,9 @@ type Manager struct {
 	leaseSeconds int
 	outboxBase   string
 	ledger       *FileLedger
+	// reclaim 子进程退出后回收其持久 outbox 目录 (由启动链接到父 hub 的重放),
+	// 返回搬进长寿队列的记录数
+	reclaim func(dir string) int
 }
 
 // SetLedger 接上权威回执账本: 写入先于应答, 条目被回收后仍可回读 matchId.
@@ -274,24 +277,29 @@ func (m *Manager) run(ctx context.Context, item *entry, spec LaunchSpec) {
 			item.view.Room = &room
 		}
 	})
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	item.expiry.Stop()
-	item.view.Room = nil
-	if err != nil && ctx.Err() == nil {
-		item.view.State = "failed"
-		log.Errorf("[HostedRooms]", "room {0} failed: {1}", item.view.ID, err)
-	} else {
-		item.view.State = "closed"
-	}
-	m.active--
-	// Retain the terminal result long enough to resolve an interrupted create.
-	time.AfterFunc(2*time.Minute, func() {
+	func() {
 		m.mu.Lock()
-		delete(m.entries, item.view.ID)
-		delete(m.byRequest, item.request)
-		m.mu.Unlock()
-	})
+		defer m.mu.Unlock()
+		item.expiry.Stop()
+		item.view.Room = nil
+		if err != nil && ctx.Err() == nil {
+			item.view.State = "failed"
+			log.Errorf("[HostedRooms]", "room {0} failed: {1}", item.view.ID, err)
+		} else {
+			item.view.State = "closed"
+		}
+		m.active--
+		// Retain the terminal result long enough to resolve an interrupted create.
+		time.AfterFunc(2*time.Minute, func() {
+			m.mu.Lock()
+			delete(m.entries, item.view.ID)
+			delete(m.byRequest, item.request)
+			m.mu.Unlock()
+		})
+	}()
+	// 子进程此刻已经退出, 它的 deliver WAL 再没人读了: 立刻把该房的持久
+	// outbox 目录交给长寿侧 (父 hub) 重放. 必须在 m.mu 之外 —— 重放是文件 IO.
+	m.reclaimOutbox(spec)
 }
 
 func (m *Manager) Reservation(id string) (Reservation, error) {
@@ -551,6 +559,33 @@ func (m *Manager) persistReceipt(id string, receipt *Receipt) error {
 		return nil
 	}
 	return hooks.Ledger(id, receipt)
+}
+
+// SetOutboxReclaim 接上托管子进程持久 outbox 的重放交接 (启动链调用一次).
+//
+// 回调在子进程已退出、条目状态已终结之后调用, 不持 m.mu; 传 nil 关闭.
+// 不接也不丢记录: WAL 留在持久目录里, 由父进程下次启动时的清扫接手.
+func (m *Manager) SetOutboxReclaim(reclaim func(dir string) int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reclaim = reclaim
+}
+
+// reclaimOutbox 把该房的持久 outbox 目录交给长寿侧 (父 hub).
+func (m *Manager) reclaimOutbox(spec LaunchSpec) {
+	if spec.OutboxDir == "" {
+		return
+	}
+	m.mu.Lock()
+	reclaim := m.reclaim
+	m.mu.Unlock()
+	if reclaim == nil {
+		return
+	}
+	if moved := reclaim(spec.OutboxDir); moved > 0 {
+		log.Warnf("[HostedRooms]", "room {0}: handed {1} undelivered event(s) to the long-lived queue",
+			spec.ID, moved)
+	}
 }
 
 func (m *Manager) Stop() {

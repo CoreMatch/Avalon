@@ -17,6 +17,24 @@ import (
 	"github.com/CoreMatch/Avalon/internal/util/log"
 )
 
+// wireHostedOutbox 把托管子进程的持久 outbox 接到长寿侧 (父 hub).
+//
+// 长寿性不止于"文件还在": 契约要求 deliver 队列活在 manager 侧, 且房间关闭时
+// 收件人离线也要最终送达. 两件事一起做 —— 子进程退出即把它的 WAL 搬进父 hub
+// 队列, 并清扫上一轮运行残留的孤儿房间目录. hub 未装配时什么都不做: 记录留在
+// 持久目录里, 等父进程下次启动接管 (交接缺席不等于丢弃).
+func wireHostedOutbox(rooms *hosted.Manager, outboxRoot string) {
+	hub := plugin.Default()
+	if hub == nil {
+		log.Warnf("[Cascade]", "no plugin runtime, hosted outbox reclaim deferred to the next start")
+		return
+	}
+	rooms.SetOutboxReclaim(hub.ReclaimHostedOutbox)
+	if moved := hub.ReclaimHostedOutboxes(outboxRoot); moved > 0 {
+		log.Clog("[Cascade] reclaimed {0} undelivered event(s) from hosted rooms of a previous run", moved)
+	}
+}
+
 // loadCascadeGateway 在启用 Cascade 后端契约时装配网关并启动 /v1 控制面.
 //
 // 有意修正（作者已批准，2026-11-04）: Go Server 作为 Cascade 的后端,
@@ -86,7 +104,9 @@ func loadCascadeGateway() error {
 		root := filepath.Join(file.BasePath(), "data", "hosted-rooms")
 		// 竞赛子进程的 deliver 档 WAL 落在临时房间目录之外 (Root 之下),
 		// 记录活过房间回收; 回执账本同址.
-		rooms.SetOutboxRoot(filepath.Join(root, "plugin-outbox"))
+		outboxRoot := filepath.Join(root, "plugin-outbox")
+		rooms.SetOutboxRoot(outboxRoot)
+		wireHostedOutbox(rooms, outboxRoot)
 		if ledger, err := hosted.NewFileLedger(filepath.Join(root, "receipts")); err != nil {
 			log.Warnf("[Cascade]", "hosted receipt ledger unavailable, receipts stay in memory: {0}", err)
 		} else {
