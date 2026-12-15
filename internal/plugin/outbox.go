@@ -141,6 +141,18 @@ func (o *Outbox) size() int {
 	return len(o.recs)
 }
 
+// queuedIDs 队列里已有的 eventId, 供托管房 WAL 重放去重 (同一 eventId 不搬
+// 两次; 已 ack 离队的不在其中, 那种重复由插件按 eventId 去重兜底).
+func (o *Outbox) queuedIDs() map[string]bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ids := make(map[string]bool, len(o.recs))
+	for _, r := range o.recs {
+		ids[r.EventID] = true
+	}
+	return ids
+}
+
 // persist 全量重写 WAL (事件量级小, 全量重写最简单且无碎片).
 // 只写持久记录: 观察档记录只存在于内存队列, 不落盘也不重放.
 //
