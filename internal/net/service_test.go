@@ -1,13 +1,77 @@
 package net
 
 import (
+	"net"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/game/manage"
 	"github.com/CoreMatch/Avalon/internal/net/core"
 	nethttp "github.com/CoreMatch/Avalon/internal/net/http"
 )
+
+type bindTestGateway struct {
+	ready chan struct{}
+}
+
+func (g bindTestGateway) AcceptGame(ch *core.Channel) bool {
+	_ = ch.Conn.Close()
+	return false
+}
+
+func (g bindTestGateway) SetReady(ready bool) {
+	if ready {
+		close(g.ready)
+	}
+}
+
+func TestCascadeGameListenerUsesConfiguredIP(t *testing.T) {
+	resetServices(t)
+	withMixProtocol(t, false)
+	originalIP := global.Config.CascadeGameBindIP
+	global.Config.CascadeGameBindIP = "127.0.0.1"
+	t.Cleanup(func() { global.Config.CascadeGameBindIP = originalIP })
+
+	portReservation, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := portReservation.Addr().(*net.TCPAddr).Port
+	if err := portReservation.Close(); err != nil {
+		t.Fatal(err)
+	}
+	service := NewNetService("private-cascade", core.NewNullProtocolProvider(core.ServerProtocol))
+	gw := bindTestGateway{ready: make(chan struct{})}
+	service.SetGateway(gw)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		service.OpenPort(port)
+	}()
+	t.Cleanup(func() {
+		service.Stop()
+		<-done
+	})
+
+	select {
+	case <-gw.ready:
+	case <-time.After(time.Second):
+		t.Fatal("Cascade game listener did not become ready")
+	}
+	portString := strconv.Itoa(port)
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", portString), time.Second)
+	if err != nil {
+		t.Fatalf("dial configured address: %v", err)
+	}
+	_ = conn.Close()
+	conn, err = net.DialTimeout("tcp", net.JoinHostPort("127.0.0.2", portString), time.Second)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("Cascade game listener accepted a connection on a different address")
+	}
+}
 
 // resetServices 清掉 NetStaticData 里登记的服务, 避免用例之间互相污染
 func resetServices(t *testing.T) {

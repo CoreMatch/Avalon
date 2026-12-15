@@ -2,6 +2,7 @@ package bean
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -87,6 +88,9 @@ type CoreConfig struct {
 	// CascadeEnable 启用 Cascade 网关模式: 游戏端口改为 CASC 前导 + 会话门控,
 	// 并另起 /v1 控制面. 关闭时保持明文 TCP 直连.
 	CascadeEnable bool `json:"cascadeEnable"`
+	// CascadeGameBindIP limits the Cascade game listener to a specific local IP.
+	// An empty value preserves the existing wildcard binding.
+	CascadeGameBindIP string `json:"cascadeGameBindIP,omitempty"`
 	// CascadeBackendID 后端 ID: JWT 的 aud, health/rooms 应答的 backendId
 	CascadeBackendID string `json:"cascadeBackendId"`
 	// CascadeRoomCode 本后端对 Cascade 暴露的唯一房间码; 空回落 ConfigServer.ServerID
@@ -233,6 +237,9 @@ func (c CoreConfig) EffectiveExternalRoomAccess() string {
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
 // 避免带着错误语义运行.
 func ValidateCoreConfig(c CoreConfig) error {
+	if c.CascadeGameBindIP != "" && (!c.CascadeEnable || net.ParseIP(c.CascadeGameBindIP) == nil) {
+		return fmt.Errorf("cascadeGameBindIP requires Cascade mode and a valid IP literal")
+	}
 	if c.CommandCutover {
 		if c.DirectChatSignInURL == "" {
 			return fmt.Errorf("directChatSignInURL is required in command cutover mode")

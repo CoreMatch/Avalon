@@ -193,7 +193,12 @@ func (s *NetService) OpenPort(port int) {
 func (s *NetService) OpenPortRange(port, startPort, endPort int) {
 	log.Clog("Opening TCP port ...")
 
-	listener, err := net.Listen("tcp", "0.0.0.0:"+strconv.Itoa(port))
+	gameNet, _ := s.start.(*AbstractNet)
+	host := "0.0.0.0"
+	if gameNet != nil && gameNet.gateway != nil && global.Config.CascadeGameBindIP != "" {
+		host = global.Config.CascadeGameBindIP
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		var opErr *net.OpError
 		if errors.As(err, &opErr) {
@@ -216,13 +221,13 @@ func (s *NetService) OpenPortRange(port, startPort, endPort int) {
 	s.mu.Unlock()
 
 	// 网关模式: 游戏监听已建立即视为就绪 (health 判据, DECISIONS D-21)
-	if an, ok := s.start.(*AbstractNet); ok && an.gateway != nil {
-		an.gateway.SetReady(true)
+	if gameNet != nil && gameNet.gateway != nil {
+		gameNet.gateway.SetReady(true)
 	}
 
 	// 端口段: 从 startPort 到 endPort 各开一个额外 listener
 	for i := startPort; i <= endPort; i++ {
-		l, e := net.Listen("tcp", "0.0.0.0:"+strconv.Itoa(i))
+		l, e := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(i)))
 		if e != nil {
 			log.Warnf("[net]", "bind {0} fail: {1}", i, e)
 			continue
