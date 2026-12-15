@@ -68,6 +68,7 @@ type Gateway struct {
 	// controlLn 控制面监听器, Stop 时关闭
 	controlMu sync.Mutex
 	controlLn net.Listener
+	stopped   bool
 }
 
 // New 装配网关: 解析信任档位, 按需载入证书, 建会话注册表与 jti 账本.
@@ -254,6 +255,7 @@ func (g *Gateway) Stop() {
 	g.controlMu.Lock()
 	ln := g.controlLn
 	g.controlLn = nil
+	g.stopped = true
 	g.controlMu.Unlock()
 	if ln != nil {
 		_ = ln.Close()

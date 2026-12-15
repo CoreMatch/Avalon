@@ -80,6 +80,11 @@ func loadCascadeGateway() error {
 	}
 
 	global.CascadeGateway = gw
+	previousClose := global.CloseServerHook
+	global.CloseServerHook = func() {
+		gw.Stop()
+		previousClose()
+	}
 
 	// 控制面独立协程常驻; 游戏口的网关挂接在 startnetservice 命令里完成
 	// (那里才创建游戏协议的 NetService).
