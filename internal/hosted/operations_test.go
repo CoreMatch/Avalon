@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -109,7 +110,7 @@ func newHarness(t *testing.T) *harness {
 		return nil
 	}
 	clock := struct {
-		mu sync.Mutex
+		mu  sync.Mutex
 		now time.Time
 	}{now: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)}
 	manager := NewManager(2, launch)
@@ -173,7 +174,7 @@ func (h *harness) request(t *testing.T) OperationRequest {
 	t.Helper()
 	return OperationRequest{OperationID: "op-start-1", Generation: h.generation(t), GrantVersion: 1,
 		ExpectedRevision: 0, Type: "start",
-		Args:   json.RawMessage(`{"map":"mp_drought","slots":4}`)}
+		Args: json.RawMessage(`{"map":"mp_drought","slots":4}`)}
 }
 
 func (h *harness) generation(t *testing.T) string {
@@ -270,9 +271,9 @@ func TestReservePlayerKeepsV110Shape(t *testing.T) {
 func TestReserveCompetitionValidation(t *testing.T) {
 	h := newHarness(t)
 	cases := []struct {
-		name      string
+		name        string
 		competition *bean.HostedCompetition
-		want      string
+		want        string
 	}{
 		{"missing fixture", &bean.HostedCompetition{RosterRevision: 1, PolicyVersion: "v1",
 			Participants: []bean.HostedCompetitionParticipant{{ParticipantRef: "ha:1", Name: "a"}}}, CodeInvalidOperation},
@@ -841,3 +842,53 @@ func (h *harness) applyStart(t *testing.T) Receipt {
 }
 
 func intPtr(value int) *int { return &value }
+
+// TestLaunchSpecCarriesPersistentOutbox 托管子进程必须拿到位于房间临时目录
+// 之外的 deliver 档 WAL 目录 (竞赛队列要活过房间回收与进程重启).
+func TestLaunchSpecCarriesPersistentOutbox(t *testing.T) {
+	specs := make(chan LaunchSpec, 4)
+	launch := func(ctx context.Context, spec LaunchSpec, ready func(ReadyRoom)) error {
+		specs <- spec
+		<-ctx.Done()
+		return nil
+	}
+	manager := NewManager(2, launch)
+	t.Cleanup(manager.Stop)
+	root := filepath.Join(t.TempDir(), "hosted-rooms", "plugin-outbox")
+	manager.SetOutboxRoot(root)
+
+	if _, err := manager.Reserve(ReserveRequest{CreatorID: "svc", RequestID: "req-1",
+		HostKind: HostKindService, Competition: validCompetition()}); err != nil {
+		t.Fatal(err)
+	}
+	var competition LaunchSpec
+	select {
+	case competition = <-specs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("competition child never launched")
+	}
+	if competition.Competition == nil || competition.Generation == "" || competition.HostKind != HostKindService {
+		t.Fatalf("competition launch spec incomplete: %+v", competition)
+	}
+	if !strings.HasPrefix(competition.OutboxDir, root+string(filepath.Separator)) ||
+		!strings.HasSuffix(competition.OutboxDir, competition.ID) {
+		t.Fatalf("competition child outbox not under the persistent root: %q", competition.OutboxDir)
+	}
+
+	if _, err := manager.Reserve(ReserveRequest{CreatorID: "p", RequestID: "req-2"}); err != nil {
+		t.Fatal(err)
+	}
+	var player LaunchSpec
+	select {
+	case player = <-specs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("player child never launched")
+	}
+	if player.Competition != nil || player.Generation != "" || player.HostKind != HostKindPlayer {
+		t.Fatalf("player launch spec leaked competition fields: %+v", player)
+	}
+	if player.OutboxDir == competition.OutboxDir ||
+		!strings.HasPrefix(player.OutboxDir, root+string(filepath.Separator)) {
+		t.Fatalf("child outboxes must be per-room and persistent: %q vs %q", player.OutboxDir, competition.OutboxDir)
+	}
+}
