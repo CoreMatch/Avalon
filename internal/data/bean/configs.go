@@ -93,6 +93,10 @@ type CoreConfig struct {
 	CascadeGameBindIP string `json:"cascadeGameBindIP,omitempty"`
 	// CascadeReportEndpoints writes the runtime listener addresses to the data directory.
 	CascadeReportEndpoints bool `json:"cascadeReportEndpoints,omitempty"`
+	// CascadeHostedCreatorID identifies the creator in Cascade's bound identity.
+	CascadeHostedCreatorID string `json:"cascadeHostedCreatorId,omitempty"`
+	// CascadeHostedCapacity enables the on-demand manager for this lobby.
+	CascadeHostedCapacity int `json:"cascadeHostedCapacity,omitempty"`
 	// CascadeBackendID 后端 ID: JWT 的 aud, health/rooms 应答的 backendId
 	CascadeBackendID string `json:"cascadeBackendId"`
 	// CascadeRoomCode 本后端对 Cascade 暴露的唯一房间码; 空回落 ConfigServer.ServerID
@@ -239,6 +243,14 @@ func (c CoreConfig) EffectiveExternalRoomAccess() string {
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
 // 避免带着错误语义运行.
 func ValidateCoreConfig(c CoreConfig) error {
+	if c.CascadeHostedCapacity < 0 || (c.CascadeHostedCapacity > 0 && (!c.CascadeEnable || !c.CascadeLobby || c.CascadeHostedCreatorID != "" || c.CascadeTrustMode == "open")) {
+		return fmt.Errorf("cascadeHostedCapacity requires a trusted Cascade lobby with no room creator")
+	}
+	if c.CascadeHostedCreatorID != "" {
+		if !c.CascadeEnable || !c.CascadeLobby || c.CascadeTrustMode == "open" || c.UplistEnable || c.ClientStart != "deny" || strings.TrimSpace(c.CascadeHostedCreatorID) != c.CascadeHostedCreatorID {
+			return fmt.Errorf("cascadeHostedCreatorId requires a trusted Cascade room in lobby-style boot mode with server publication and slash Start disabled")
+		}
+	}
 	if c.CascadeGameBindIP != "" && (!c.CascadeEnable || net.ParseIP(c.CascadeGameBindIP) == nil) {
 		return fmt.Errorf("cascadeGameBindIP requires Cascade mode and a valid IP literal")
 	}

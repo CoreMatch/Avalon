@@ -93,6 +93,8 @@ const (
 	OpConnOpen = "conn.open"
 	// OpConnClose 关闭一条客户端连接
 	OpConnClose = "conn.close"
+	// OpConnRemoteHost projects the room host grant into the native UI.
+	OpConnRemoteHost = "conn.remoteHost"
 	// OpConnPacket 把客户端发来的游戏包转给游戏引擎
 	OpConnPacket = "conn.packet"
 )
@@ -176,6 +178,7 @@ type Request struct {
 	Room string `json:"room,omitempty"`
 	// Conn 连接 ID (房间内唯一)
 	Conn string `json:"conn,omitempty"`
+	Host *bool  `json:"host,omitempty"`
 
 	// Map 对应 MatchConfig.MapName
 	Map string `json:"map,omitempty"`

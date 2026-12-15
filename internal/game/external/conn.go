@@ -20,6 +20,12 @@ func (b *Backend) ConnClose(room, conn string) error {
 	return err
 }
 
+// ConnRemoteHost changes the client-facing host projection without granting admin rights.
+func (b *Backend) ConnRemoteHost(room, conn string, host bool) error {
+	_, err := b.Request(&Request{Op: OpConnRemoteHost, Room: room, Conn: conn, Host: &host})
+	return err
+}
+
 // ConnPacket 把客户端发来的游戏包转给游戏引擎 (对应 conn.packet)
 //
 // fire-and-forget: 与上游 netEnginePackaging.addPacket 一样不等引擎处理结果,

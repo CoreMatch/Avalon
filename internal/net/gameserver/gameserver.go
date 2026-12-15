@@ -78,7 +78,8 @@ type GameVersionServer struct {
 	// connID helper 协议里的连接 ID, 构造时分配
 	connID string
 
-	admissionChecks atomic.Uint32
+	admissionChecks  atomic.Uint32
+	hostedRegistered atomic.Bool
 
 	// permissionStatus 对应 permissionStatus, 初始 InitialConnection
 	permissionStatus core.ServerStatus
@@ -321,6 +322,10 @@ func (g *GameVersionServer) ReceivePacket(p *packet.Packet) {
 	switch packettype.PacketType(p.Type.TypeInt()) {
 	case packettype.ACCEPT_START_GAME, packettype.TICK, packettype.GAMECOMMAND_RECEIVE:
 		g.noteStartAccepted()
+	case packettype.REGISTER_PLAYER:
+		if global.Config.CascadeHostedCreatorID != "" && !g.prepareHostedRegistration(h) {
+			return
+		}
 	}
 	if err := h.ConnPacket(g.room.RoomID, g.connID, p); err != nil {
 		log.Errorf("[GameServer]", "forward packet {0} to helper: {1}", p.Type.TypeInt(), err)
@@ -405,6 +410,11 @@ func (g *GameVersionServer) confirmAdmission(check uint32) {
 	previous := g.admissionChecks.Or(check)
 	if previous == required || previous|check != required {
 		return
+	}
+	if global.Config.CascadeHostedCreatorID != "" && g.boundPlayerID() == global.Config.CascadeHostedCreatorID {
+		// Helper events call this method on the protocol reader. The request
+		// must run separately so the reader can receive its acknowledgement.
+		go g.projectHostedCreator()
 	}
 	if channel := g.ConnectionAgreement.Channel; channel != nil && channel.Gate != nil {
 		if gate, ok := channel.Gate.(interface{ ConfirmBattleroom(func(string)) }); ok {

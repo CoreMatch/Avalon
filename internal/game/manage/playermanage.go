@@ -95,7 +95,7 @@ func (m *PlayerManage) AddAbstractPlayer(con player.PlayerConnect, data *player.
 		found = player.New(con, i18n, data)
 
 		// 上游: Data.configServer.oneAdmin —— 只自动分配一个管理员
-		if global.ConfigServer.OneAdmin {
+		if global.Config.CascadeHostedCreatorID == "" && global.ConfigServer.OneAdmin {
 			if _, hasAutoAdmin := m.PlayerGroup.Find(func(p *player.Player) bool {
 				return p.IsAdmin && p.AutoAdmin
 			}); !hasAutoAdmin {
@@ -105,7 +105,7 @@ func (m *PlayerManage) AddAbstractPlayer(con player.PlayerConnect, data *player.
 		}
 
 		// 上游: Data.core.admin.isAdmin(player) -> 恢复登记过的权限
-		if global.Core != nil && global.Core.Admin != nil && global.Core.Admin.IsAdmin(found.ConnectHexID(), found.Name()) {
+		if global.Config.CascadeHostedCreatorID == "" && global.Core != nil && global.Core.Admin != nil && global.Core.Admin.IsAdmin(found.ConnectHexID(), found.Name()) {
 			if info, ok := global.Core.Admin.AdminData(found.ConnectHexID()); ok {
 				found.IsAdmin = info.Admin
 				found.SuperAdmin = info.SuperAdmin
