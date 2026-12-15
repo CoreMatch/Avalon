@@ -62,7 +62,8 @@ type Config struct {
 	OutboxDir string `json:"outboxDir,omitempty"`
 	// CompetitionPolicies 竞赛操作检查策略 (avalon-plugin-v1 v1.4.0):
 	// policyVersion -> 有序的 room.operation.check 检查列表. 预留时绑定的
-	// policyVersion 在此查表; 未列出的 policyVersion 视为零检查直接放行.
+	// policyVersion 在此查表; 未列出 = 零检查, 由 internal/hosted 的操作
+	// 流水线按 fail-closed 处理 (回执 waiting, 不动引擎), 不是放行.
 	// 整条决策的共享 deadline 取 admissionTimeoutMs (契约 "One bounded
 	// deadline ... is shared across the whole decision"), 再按各插件
 	// manifest 的 timeoutMs 收敛.
