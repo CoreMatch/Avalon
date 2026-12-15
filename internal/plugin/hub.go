@@ -723,6 +723,9 @@ func (h *Hub) enqueueDeliverSync(eventName, eventID, body string) bool {
 			err = p.outbox.flush()
 		}
 		if err != nil {
+			// 落盘失败 ⇒ 这条记录不许留在队列里"复活": 否则下一次成功落盘
+			// 会把它连同重试产生的新记录一起投递, 一次结算出现两个 eventId.
+			p.outbox.filterDrop(func(rec outboxRecord) bool { return rec.EventID == eventID })
 			p.failedHandoff.Add(1)
 			allOK = false
 			log.Warnf("[Plugin]", "{0}: {1} WAL persist failed: {2}", p.entry.Name, eventName, err)
