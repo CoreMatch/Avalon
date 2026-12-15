@@ -10,6 +10,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/data/bean"
 	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/game"
+	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/manage"
 	"github.com/CoreMatch/Avalon/internal/game/room"
 	"github.com/CoreMatch/Avalon/internal/net"
@@ -140,6 +141,16 @@ func (r *Runtime) Start() error {
 
 	// game.over 订阅 (ADR-0006): 对局结束后把结算事件推给全部插件 (异步).
 	plugin.RegisterRoomEvents(r.Session)
+	if global.Config.CascadeHostedCreatorID != "" {
+		event.Register(r.Session.EventManage, func(*event.ServerGameOverEvent) {
+			go r.Core.Exit(nil)
+		})
+		event.Register(r.Session.EventManage, func(ev *event.PlayerLeaveEvent) {
+			if player, ok := ev.Player.Con().(interface{ IsHostedCreator() bool }); ok && player.IsHostedCreator() {
+				go r.Core.Exit(nil)
+			}
+		})
+	}
 
 	// Cascade 后端契约装配 (方案 B, DECISIONS D-17~D-21): 启用时建网关并
 	// 起 /v1 控制面; 未启用时无操作. 材料缺失会使启动失败 (显式配置不降级).

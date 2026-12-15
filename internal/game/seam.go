@@ -95,6 +95,9 @@ type RoomControl interface {
 // AbstractLinkGameServerData 与 ClientCommands 的 credits/nukes/fog/
 // sharedcontrol/startingunits/income/maxunits 命令.
 type RoomSettings struct {
+	BuiltInMap   *GameMaps
+	AIDifficulty *int32
+	RevealedMap  *bool
 	// Credits 开局资金 (金额档, 由后端按上游映射表转引擎档位)
 	Credits *int32
 	// Fog 战争迷雾: 0=off 1=basic 2=full
@@ -109,6 +112,12 @@ type RoomSettings struct {
 	StartingUnits *int32
 	// MaxUnits 单位上限
 	MaxUnits *int
+}
+
+func (s *GameSession) SetBuiltInMap(selection GameMaps) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	*s.Maps = selection
 }
 
 // MatchConfig 一局游戏的可移植启动参数

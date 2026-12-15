@@ -261,6 +261,9 @@ func (r *ServerRoom) ApplySettings(s game.RoomSettings) error {
 		}
 		return err
 	}
+	if s.BuiltInMap != nil {
+		r.GameSession.SetBuiltInMap(*s.BuiltInMap)
+	}
 	return nil
 }
 

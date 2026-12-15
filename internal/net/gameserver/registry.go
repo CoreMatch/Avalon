@@ -111,6 +111,17 @@ func handleHelperEvent(ev *external.EventMessage) {
 	}
 
 	switch ev.Event {
+	case external.EventRoomStopped:
+		if global.Config.CascadeHostedCreatorID != "" && r.Snapshot().IsStartGame {
+			// The protocol reader must be free to receive the result reply.
+			go func() {
+				if data, ok, err := r.GameResult(); err == nil && ok {
+					r.SetGameOverData(data)
+				}
+				r.BattleRoom()
+			}()
+		}
+
 	case external.EventPlayerJoin:
 		profile, err := external.DecodePlayerProfile(ev)
 		if err != nil {
@@ -130,6 +141,9 @@ func handleHelperEvent(ev *external.EventMessage) {
 			d.Host = profile.Host
 			d.Bot = profile.Bot
 			d.Spectator = profile.Spectator
+			if profile.Position != nil {
+				d.Index = *profile.Position
+			}
 		})
 		p := r.PlayerManage.AddAbstractPlayer(g, data, i18nInput)
 		g.SetPlayer(p)
@@ -157,6 +171,9 @@ func handleHelperEvent(ev *external.EventMessage) {
 				dd.Host = profile.Host
 				dd.Bot = profile.Bot
 				dd.Spectator = profile.Spectator
+				if profile.Position != nil {
+					dd.Index = *profile.Position
+				}
 			})
 		}
 	}

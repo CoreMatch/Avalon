@@ -80,6 +80,7 @@ type GameVersionServer struct {
 
 	admissionChecks  atomic.Uint32
 	hostedRegistered atomic.Bool
+	hostedHostReady  atomic.Bool
 
 	// permissionStatus 对应 permissionStatus, 初始 InitialConnection
 	permissionStatus core.ServerStatus
@@ -415,7 +416,12 @@ func (g *GameVersionServer) confirmAdmission(check uint32) {
 		// Helper events call this method on the protocol reader. The request
 		// must run separately so the reader can receive its acknowledgement.
 		go g.projectHostedCreator()
+		return
 	}
+	g.publishBattleroomAdmission()
+}
+
+func (g *GameVersionServer) publishBattleroomAdmission() {
 	if channel := g.ConnectionAgreement.Channel; channel != nil && channel.Gate != nil {
 		if gate, ok := channel.Gate.(interface{ ConfirmBattleroom(func(string)) }); ok {
 			gate.ConfirmBattleroom(g.sendBattleroomGuidance)
@@ -460,6 +466,10 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 	if notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL); notice != "" {
 		p.Status = control.STOPPED
 		_ = pl.SendSystemMessage(notice)
+		return
+	}
+	if global.Config.CascadeHostedCreatorID != "" && g.handleHostedPanel(message) {
+		p.Status = control.STOPPED
 		return
 	}
 	if strings.HasPrefix(message, "/") {

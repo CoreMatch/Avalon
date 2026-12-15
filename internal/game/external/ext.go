@@ -103,17 +103,24 @@ func (b *Backend) ApplySettings(s game.RoomSettings) error {
 	if payload == nil {
 		return nil
 	}
-	_, err := b.Request(&Request{Op: OpRoomSettings, Room: room, Settings: payload})
+	op := OpRoomSettings
+	if s.BuiltInMap != nil || s.AIDifficulty != nil || s.RevealedMap != nil {
+		op = OpRoomHostedSettings
+	}
+	_, err := b.Request(&Request{Op: op, Room: room, Settings: payload})
 	return err
 }
 
 // toSettingsPayload 把接缝层设置转成线上负载; 无任何字段时返回 nil
 func toSettingsPayload(s game.RoomSettings) *SettingsPayload {
 	if s.Credits == nil && s.Fog == nil && s.Income == nil && s.DisableNuke == nil &&
-		s.SharedControl == nil && s.StartingUnits == nil && s.MaxUnits == nil {
+		s.SharedControl == nil && s.StartingUnits == nil && s.MaxUnits == nil &&
+		s.BuiltInMap == nil && s.AIDifficulty == nil && s.RevealedMap == nil {
 		return nil
 	}
-	return &SettingsPayload{
+	payload := &SettingsPayload{
+		AIDifficulty:  s.AIDifficulty,
+		RevealedMap:   s.RevealedMap,
 		Credits:       s.Credits,
 		Fog:           s.Fog,
 		Income:        s.Income,
@@ -122,6 +129,10 @@ func toSettingsPayload(s game.RoomSettings) *SettingsPayload {
 		StartingUnits: s.StartingUnits,
 		MaxUnits:      s.MaxUnits,
 	}
+	if selection := s.BuiltInMap; selection != nil {
+		payload.DefaultMapFile = selection.MapPlayer + selection.MapName + ".tmx"
+	}
+	return payload
 }
 
 // toGameOverData 把线上结构转成事件层的 GameOverData

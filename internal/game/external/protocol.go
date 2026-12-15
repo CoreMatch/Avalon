@@ -95,6 +95,7 @@ const (
 	OpConnClose = "conn.close"
 	// OpConnRemoteHost projects the room host grant into the native UI.
 	OpConnRemoteHost = "conn.remoteHost"
+	OpConnHostedSeat = "conn.hostedSeat"
 	// OpConnPacket 把客户端发来的游戏包转给游戏引擎
 	OpConnPacket = "conn.packet"
 )
@@ -121,7 +122,8 @@ const (
 	// OpRoomSettings 把房间设置写入引擎 gameLinkServerData (Cascade 门面,
 	// 对应上游 ClientCommands 的 credits/nukes/fog/sharedcontrol/
 	// startingunits/income/maxunits; DECISIONS D-20)
-	OpRoomSettings = "room.settings"
+	OpRoomSettings       = "room.settings"
+	OpRoomHostedSettings = "room.hostedSettings"
 )
 
 // UnsupportedError 是 v2-only helper 对扩展操作的标准拒绝文案.
@@ -177,8 +179,9 @@ type Request struct {
 	// Room 房间 ID (一 helper 多房间下的主维度)
 	Room string `json:"room,omitempty"`
 	// Conn 连接 ID (房间内唯一)
-	Conn string `json:"conn,omitempty"`
-	Host *bool  `json:"host,omitempty"`
+	Conn string      `json:"conn,omitempty"`
+	Host *bool       `json:"host,omitempty"`
+	Seat *HostedSeat `json:"seat,omitempty"`
 
 	// Map 对应 MatchConfig.MapName
 	Map string `json:"map,omitempty"`
@@ -214,6 +217,12 @@ type Request struct {
 	Settings *SettingsPayload `json:"settings,omitempty"`
 }
 
+type HostedSeat struct {
+	Target      *int `json:"target,omitempty"`
+	Destination *int `json:"destination,omitempty"`
+	Team        *int `json:"team,omitempty"`
+}
+
 // SettingsPayload 是 room.settings 的线上负载.
 //
 // 有意修正（作者已批准，2026-11-04）: 字段对应上游
@@ -221,13 +230,16 @@ type Request struct {
 // 只写提供的字段; credits 传金额档, 由 helper 按上游映射表转引擎档位,
 // disableNuke 为 nukes 的否定语义 (与契约字段名一致).
 type SettingsPayload struct {
-	Credits       *int32   `json:"credits,omitempty"`
-	Fog           *int32   `json:"fog,omitempty"`
-	Income        *float32 `json:"income,omitempty"`
-	DisableNuke   *bool    `json:"disableNuke,omitempty"`
-	SharedControl *bool    `json:"sharedControl,omitempty"`
-	StartingUnits *int32   `json:"startingUnits,omitempty"`
-	MaxUnits      *int     `json:"maxUnits,omitempty"`
+	DefaultMapFile string   `json:"defaultMapFile,omitempty"`
+	AIDifficulty   *int32   `json:"aiDifficulty,omitempty"`
+	RevealedMap    *bool    `json:"revealedMap,omitempty"`
+	Credits        *int32   `json:"credits,omitempty"`
+	Fog            *int32   `json:"fog,omitempty"`
+	Income         *float32 `json:"income,omitempty"`
+	DisableNuke    *bool    `json:"disableNuke,omitempty"`
+	SharedControl  *bool    `json:"sharedControl,omitempty"`
+	StartingUnits  *int32   `json:"startingUnits,omitempty"`
+	MaxUnits       *int     `json:"maxUnits,omitempty"`
 }
 
 // Response 是 helper 对一次请求的应答 (一行 JSON)

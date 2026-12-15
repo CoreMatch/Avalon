@@ -46,3 +46,25 @@ func TestHostedCreatorPanelIsGrantedOnlyAfterRegistration(t *testing.T) {
 		t.Fatalf("confirmed creator grants = %v", helper.grants)
 	}
 }
+
+func TestStockHostedPanelInputs(t *testing.T) {
+	selection, ok := hostedRoomSettings("-map '[z;p10]Crossing Large (10p).tmx'")
+	if !ok || selection.BuiltInMap.MapName != "Crossing Large (10p)" || selection.BuiltInMap.MapPlayer != "[z;p10]" {
+		t.Fatalf("unexpected stock map selection: %+v", selection.BuiltInMap)
+	}
+	if _, ok := hostedRoomSettings("-map '../Crossing Large (10p).tmx'"); ok {
+		t.Fatal("map selection resolved an arbitrary path")
+	}
+	settings, ok := hostedRoomSettings("-nukes false")
+	if !ok || !*settings.DisableNuke {
+		t.Fatal("stock disable-nukes flag was not applied")
+	}
+	seat, ok := hostedSeatChange("-move", []string{"1", "2", "-4"}, false)
+	if !ok || *seat.Target != 0 || *seat.Destination != 1 || *seat.Team != -3 {
+		t.Fatalf("unexpected spectator move: %+v", seat)
+	}
+	seat, ok = hostedSeatChange("-self_team", []string{"2"}, true)
+	if !ok || seat.Target != nil || *seat.Team != 1 {
+		t.Fatalf("unexpected self team change: %+v", seat)
+	}
+}

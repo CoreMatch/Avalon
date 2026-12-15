@@ -26,6 +26,11 @@ func (b *Backend) ConnRemoteHost(room, conn string, host bool) error {
 	return err
 }
 
+func (b *Backend) ConnHostedSeat(room, conn string, seat HostedSeat) error {
+	_, err := b.Request(&Request{Op: OpConnHostedSeat, Room: room, Conn: conn, Seat: &seat})
+	return err
+}
+
 // ConnPacket 把客户端发来的游戏包转给游戏引擎 (对应 conn.packet)
 //
 // fire-and-forget: 与上游 netEnginePackaging.addPacket 一样不等引擎处理结果,
