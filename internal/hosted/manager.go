@@ -551,14 +551,21 @@ func (m *Manager) startMatch(ctx context.Context, spec StartSpec) error {
 	return hooks.Start(ctx, spec)
 }
 
+// persistReceipt 回执先落权威账本, 再应答调用方 (契约: 重启后仍可回读 matchId).
+//
+// m.ledger 优先于 hooks.Ledger: 启动链里 SetLedger 早于 SetOperationHooks, 后者
+// 会整体替换接缝结构, 只认 hooks.Ledger 就会把权威账本悄悄丢掉.
 func (m *Manager) persistReceipt(id string, receipt *Receipt) error {
 	m.mu.Lock()
-	hooks := m.hooks
+	ledger, write := m.ledger, m.hooks.Ledger
 	m.mu.Unlock()
-	if hooks.Ledger == nil {
+	if ledger != nil {
+		return ledger.Write(id, receipt)
+	}
+	if write == nil {
 		return nil
 	}
-	return hooks.Ledger(id, receipt)
+	return write(id, receipt)
 }
 
 // SetOutboxReclaim 接上托管子进程持久 outbox 的重放交接 (启动链调用一次).
