@@ -53,10 +53,11 @@ func currentHelper() HelperBackend {
 // 对应上游 NetEnginePackaging 的角色: 引擎产出的包按连接找到客户端并发出去.
 // 主动消息里的 Conn 即 Go 侧分配的 connID (见 NewGameVersionServer).
 func AttachBackend(b *external.Backend) {
-	SetHelper(b)
 	if b == nil {
+		SetHelper(nil)
 		return
 	}
+	SetHelper(b)
 	b.SetHandlers(external.Handlers{
 		Packet: DeliverPacket,
 		// 玩家档案 / 进房 / 离房事件: 驱动房间实体链 (里程碑 2).

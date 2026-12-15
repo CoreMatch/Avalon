@@ -160,6 +160,15 @@ func TestVersionConstants(t *testing.T) {
 // --- 连接建立 (验收: conn.open 时机与上游 netEngine.aM.add 一致) ---
 
 // TestConnOpenOnConstruction 连接处理器构造时即向内核登记
+func TestAttachBackendNilClearsHelper(t *testing.T) {
+	SetHelper(&mockHelper{})
+	t.Cleanup(func() { SetHelper(nil) })
+	AttachBackend(nil)
+	if currentHelper() != nil {
+		t.Fatal("detaching the backend left a helper installed")
+	}
+}
+
 func TestConnOpenOnConstruction(t *testing.T) {
 	h := &mockHelper{}
 	g, _ := newTestServer(t, h)
