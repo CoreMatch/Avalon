@@ -41,7 +41,8 @@ type Config struct {
 	TLSKey  string
 
 	// ControlAddr /v1 控制面监听地址
-	ControlAddr string
+	ControlAddr   string
+	EndpointsPath string
 
 	// HelperReady 外部游戏内核 (helper) 就绪探针 (可选).
 	// 非 nil 时纳入 /v1/health 的 ready 判据 (DECISIONS D-21 修订):
@@ -61,7 +62,8 @@ type Gateway struct {
 	verifier *TokenVerifier
 	tlsCfg   *tls.Config // nil = 明文传输 (裸奔)
 
-	ready atomic.Bool
+	ready     atomic.Bool
+	endpoints *endpointReport
 
 	// controlLn 控制面监听器, Stop 时关闭
 	controlMu sync.Mutex
@@ -102,12 +104,17 @@ func New(cfg Config, jti *JtiStore) (*Gateway, error) {
 	if jti == nil {
 		return nil, errors.New("gateway: jti store is required")
 	}
+	endpoints, err := newEndpointReport(cfg.EndpointsPath, cfg.BackendID)
+	if err != nil {
+		return nil, err
+	}
 	g := &Gateway{
-		cfg:      cfg,
-		registry: NewRegistry(cfg.PendingTimeout),
-		jti:      jti,
-		verifier: NewTokenVerifier(cfg.BackendID),
-		tlsCfg:   tlsCfg,
+		cfg:       cfg,
+		registry:  NewRegistry(cfg.PendingTimeout),
+		jti:       jti,
+		verifier:  NewTokenVerifier(cfg.BackendID),
+		tlsCfg:    tlsCfg,
+		endpoints: endpoints,
 	}
 
 	if cfg.TrustMode == TrustOpen {
@@ -250,5 +257,8 @@ func (g *Gateway) Stop() {
 	g.controlMu.Unlock()
 	if ln != nil {
 		_ = ln.Close()
+	}
+	if g.endpoints != nil {
+		g.endpoints.stop()
 	}
 }

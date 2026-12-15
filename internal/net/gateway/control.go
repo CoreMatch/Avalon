@@ -53,6 +53,9 @@ func (g *Gateway) ServeControlOn(ln net.Listener) error {
 	g.controlMu.Lock()
 	g.controlLn = ln
 	g.controlMu.Unlock()
+	if g.endpoints != nil {
+		g.endpoints.record(ln.Addr(), true)
+	}
 
 	if g.tlsCfg != nil {
 		ln = newTLSListener(ln, g.tlsCfg)

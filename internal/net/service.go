@@ -223,6 +223,9 @@ func (s *NetService) OpenPortRange(port, startPort, endPort int) {
 	// 网关模式: 游戏监听已建立即视为就绪 (health 判据, DECISIONS D-21)
 	if gameNet != nil && gameNet.gateway != nil {
 		gameNet.gateway.SetReady(true)
+		if gateway, ok := gameNet.gateway.(interface{ ReportGameAddress(net.Addr) }); ok {
+			gateway.ReportGameAddress(listener.Addr())
+		}
 	}
 
 	// 端口段: 从 startPort 到 endPort 各开一个额外 listener

@@ -55,6 +55,10 @@ func loadCascadeGateway() error {
 		log.Warnf("[Cascade]", "jti store decode failed, starting fresh: {0}", err)
 	}
 
+	var endpointsPath string
+	if cfg.CascadeReportEndpoints {
+		endpointsPath = file.GetFolder("/data").ToFile("CascadeEndpoints.json").Path
+	}
 	gw, err := gateway.New(gateway.Config{
 		BackendID:          cfg.CascadeBackendID,
 		RoomCode:           roomCode,
@@ -66,6 +70,7 @@ func loadCascadeGateway() error {
 		TLSCert:            cfg.CascadeTLSCert,
 		TLSKey:             cfg.CascadeTLSKey,
 		ControlAddr:        cfg.CascadeControlAddr,
+		EndpointsPath:      endpointsPath,
 		HelperReady:        helperReadyProbe(),
 		// 0 -> gateway 默认 5 秒 (契约 :58)
 		PendingTimeout: time.Duration(cfg.CascadePendingTimeoutSec) * time.Second,

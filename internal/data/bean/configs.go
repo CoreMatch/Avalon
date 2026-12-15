@@ -91,6 +91,8 @@ type CoreConfig struct {
 	// CascadeGameBindIP limits the Cascade game listener to a specific local IP.
 	// An empty value preserves the existing wildcard binding.
 	CascadeGameBindIP string `json:"cascadeGameBindIP,omitempty"`
+	// CascadeReportEndpoints writes the runtime listener addresses to the data directory.
+	CascadeReportEndpoints bool `json:"cascadeReportEndpoints,omitempty"`
 	// CascadeBackendID 后端 ID: JWT 的 aud, health/rooms 应答的 backendId
 	CascadeBackendID string `json:"cascadeBackendId"`
 	// CascadeRoomCode 本后端对 Cascade 暴露的唯一房间码; 空回落 ConfigServer.ServerID
@@ -239,6 +241,12 @@ func (c CoreConfig) EffectiveExternalRoomAccess() string {
 func ValidateCoreConfig(c CoreConfig) error {
 	if c.CascadeGameBindIP != "" && (!c.CascadeEnable || net.ParseIP(c.CascadeGameBindIP) == nil) {
 		return fmt.Errorf("cascadeGameBindIP requires Cascade mode and a valid IP literal")
+	}
+	if c.CascadeReportEndpoints {
+		controlHost, _, err := net.SplitHostPort(c.CascadeControlAddr)
+		if err != nil || !c.CascadeEnable || !net.ParseIP(c.CascadeGameBindIP).IsLoopback() || !net.ParseIP(controlHost).IsLoopback() {
+			return fmt.Errorf("cascadeReportEndpoints requires Cascade mode and loopback game and control addresses")
+		}
 	}
 	if c.CommandCutover {
 		if c.DirectChatSignInURL == "" {
