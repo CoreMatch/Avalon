@@ -60,7 +60,7 @@ match.settled
 | `connection.new` | 仅 veto | 新连接首包、协议状态建立前 | 须授权 | `admissionTimeoutMs` | fail-open（连接放行） |
 | `player.kicked` | observe（审计） | 任一踢出发生时（单一咽喉点 `internal/game/player/player.go::KickPlayer`） | 订阅 | `deliveryTimeoutMs` | 丢弃计数，不反作用于踢出 |
 | `room.operation.check` | consult | 竞赛托管房操作流水线按预留冻结的 `policyVersion` 逐个检查定向咨询（`internal/hosted/operations.go::runOperation`） | 授权 = 检查项写进 `competitionPolicies`，且插件协商该事件（manifest 声明 veto 模式） | 整条决策共享 `admissionTimeoutMs`（默认 2500ms），每插件再按 manifest `timeoutMs` 收敛；每检查至多一次 | **fail-closed**：required 检查没有裁决 ⇒ 回执 `waiting`，零引擎调用 |
-| `match.settled` | deliver | 已开赛的托管房出终局（`game.over` ⇒ win/draw；关房或租约丢失 ⇒ abandoned；引擎结算不可得 ⇒ unknown）；**从未开赛的房不发** | 订阅 | `deliveryTimeoutMs`（默认 10s）/次 | 重试（退避 1s..60s）；先写 WAL 再 ack，跨重启重放 |
+| `match.settled` | deliver | 已开赛的托管房出终局（`game.over` ⇒ win/draw；关房或租约丢失 ⇒ abandoned；引擎结算不可得 ⇒ unknown）；**从未开赛的房不发** | 订阅 | `deliveryTimeoutMs`（默认 10s）/次 | 重试（退避 1s..60s）；先写 WAL 再 ack，跨重启重放；托管子进程退出后残留 WAL 由父 hub 接管重放（`internal/plugin/reclaim.go`，`eventId` 不变） |
 
 **门控**（"否决须授权"）= 双闸门，缺一不可：manifest 对该事件声明
 `veto: true`，且运营把你写进该事件的 `vetoEvents` 授权清单（默认拒绝）。

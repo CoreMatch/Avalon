@@ -304,3 +304,9 @@ Cascade 的健康判定要求**连续两次探测成功**（[xref] Cascade
 WAL）：`data/plugins/outbox/`。竞赛托管子进程的 WAL 与操作回执账本在
 `data/hosted-rooms/`（`plugin-outbox/<roomId>/`、`receipts/`）——这两个目录
 必须比托管房长寿，别挂成临时盘。
+`plugin-outbox/<roomId>/` 是交接目录，不是长期存放地：子进程一退出，父 hub 就把
+里面未投递的记录搬进 `data/plugins/outbox/` 并删掉源文件与搬空的房目录
+（`internal/plugin/reclaim.go`）。因此这里长期留着非空目录只可能是两种情况：
+父进程没装配插件运行时（日志 `no plugin runtime, hosted outbox reclaim deferred`），
+或配置里已删掉/禁用了对应插件（日志 `no enabled plugin owns hosted WAL`）——
+记录不会自动丢，但也没人投递，要么把插件配回来要么人工处置。

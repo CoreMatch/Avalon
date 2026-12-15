@@ -46,16 +46,16 @@ required 检查拿不到有效裁决时 fail-closed，操作停在 `waiting` 不
 
 | 故障 | 影响 |
 |---|---|
-| Avalon 重启 | deliver 档从 WAL 重放（插件必须按 `eventId` 去重 ≥24h）；observe 档**全部丢失**（不持久不重放，设计如此）；veto 无状态无影响 |
+| Avalon 重启 | deliver 档从 WAL 重放（插件必须按 `eventId` 去重 ≥24h）；重启时还会接管上一轮托管房残留的 deliver WAL；observe 档**全部丢失**（不持久不重放，设计如此）；veto 无状态无影响 |
 | 队列积压（插件慢） | 每插件队列上限 `outboxCapacity`（默认 128），满则丢最旧并计 `dropped`；单 worker FIFO 保序 |
-| 托管子进程随房间回收 | deliver 档 WAL 不放在临时房间目录里：父进程按房分配持久 outbox 目录，经 `-Davalonhelper.pluginOutbox` 注入子进程（`internal/hosted/manager.go::SetOutboxRoot` → `LaunchSpec.OutboxDir` → `internal/hosted/local.go`），临时目录被回收不影响未投递完的 `match.settled` |
-| deliver 落盘失败 | 该条记录从内存队列撤回（不留"幽灵"记录），本次结算视为未完成：`settled` 标志回滚、调用方不得当作已交接，内部计 `failed_handoff`（不进插件状态 JSON） |
+| 托管子进程随房间回收 | deliver 档 WAL 不放在临时房间目录里：父进程按房分配持久 outbox 目录，经 `-Davalonhelper.pluginOutbox` 注入子进程（`internal/hosted/manager.go::SetOutboxRoot` → `LaunchSpec.OutboxDir` → `internal/hosted/local.go`）。子进程是它自己那份 WAL 的唯一读者，所以退出即交接：`internal/hosted/manager.go::reclaimOutbox` 在 launch 返回后调父 hub 的 `internal/plugin/reclaim.go::ReclaimHostedOutbox`，把未投递记录搬进长寿队列（"搬成"= 已写进父侧 WAL，之后才删源文件与空目录，`eventId` 不变），插件离线期间房间整世关闭也能最终送达；父进程启动时再清扫上一轮残留的孤儿房间目录（`internal/app/cascade.go::wireHostedOutbox` → `internal/plugin/reclaim.go::ReclaimHostedOutboxes`） |
+| deliver 落盘失败 | 该条记录从内存队列撤回（不留"幽灵"记录），本次结算视为未完成：`settled` 标志回滚、调用方不得当作已交接，内部计 `failed_handoff`（不进插件状态 JSON）。父侧接管托管房 WAL 时同一条规则：父 WAL 写不进去就保留源文件等下一轮清扫，计一次 `failed_handoff` |
 
 ## 幂等与去重窗口
 
 | 项 | 值 | 谁负责 |
 |---|---|---|
-| `eventId` 稳定性 | 发出时生成一次（ULID），重试/重放复用 | Avalon |
+| `eventId` 稳定性 | 发出时生成一次（ULID），重试/重放/跨进程交接复用 | Avalon |
 | 去重窗口 | **≥24 小时**（覆盖最大事件年龄 + 重放） | 插件 |
 | 至多一次的事件 | 全部 veto 档：绝不重试；`room.operation.check`：每检查每操作至多一次 | — |
 | 至少一次的事件 | `game.over`、`match.settled`（deliver） | 插件去重 |
