@@ -2,7 +2,8 @@
 
 运维排查用。总原则一句话：**插件是辅助治理，内置机制才是主边界——
 死插件绝不锁死服务器**。所有否决档失败一律 fail-open；观察档失败丢弃；
-投递档失败重试。
+投递档失败重试。**唯一例外**是竞赛操作咨询（`room.operation.check`）：
+required 检查拿不到有效裁决时 fail-closed，操作停在 `waiting` 不动引擎。
 
 ## 插件侧故障 → Avalon 侧行为
 
@@ -17,12 +18,22 @@
 | `allowed:false` 无 `reason` | **放行**计 `failOpen`（无理由否决视为畸形） | — | — |
 | 连接级失败（拒连/DNS） | — | 插件打回未就绪，manifest 重试退避 5s..5min | 同左（积压不丢） |
 
+`room.operation.check`（consult 档）单独一行，因为它不 fail-open：
+
+| 故障 | consult 档行为 |
+|---|---|
+| 插件不可达 / 未就绪 / 未协商该事件 / 应答畸形 / 未签名 / 5xx / 超共享 deadline | 分类为 `unavailable` 或 `timeout`；required 检查 ⇒ 回执 `waiting`，非 required ⇒ 只记账继续 |
+| 应答缺 `allowed`/`checkedGeneration`/`checkedRevision`，或 `allowed:false` 无 `reason` | `unavailable`（`incomplete verdict` / `deny without reason`） |
+| 回显绑定与 proposal 不符 | `stale`，等同没有裁决 |
+| 显式 `allowed:false` + 可读理由 | 回执 `denied`，短路后续检查 |
+
 ## 超时阈值速查
 
 | 场景 | 阈值 | 来源 |
 |---|---|---|
 | room.create / player.join / connection.new / game.start 准入 | 默认 2500ms | `admissionTimeoutMs` |
 | unit.operation / factory.build 否决 | 默认 **250ms** | `gameplayVetoTimeoutMs` |
+| 竞赛操作检查（整条决策共享，逐个检查不再各给一份） | 默认 2500ms | `admissionTimeoutMs`（`internal/hosted/operations.go`） |
 | manifest 自报 `timeoutMs` | 与上述取 **min** | 插件 manifest |
 | 启动期 manifest 协商 | 每插件 ≤ `admissionTimeoutMs` | 并行，互不阻塞 |
 | 单次投递尝试 | 默认 10s | `deliveryTimeoutMs` |
@@ -37,6 +48,8 @@
 |---|---|
 | Avalon 重启 | deliver 档从 WAL 重放（插件必须按 `eventId` 去重 ≥24h）；observe 档**全部丢失**（不持久不重放，设计如此）；veto 无状态无影响 |
 | 队列积压（插件慢） | 每插件队列上限 `outboxCapacity`（默认 128），满则丢最旧并计 `dropped`；单 worker FIFO 保序 |
+| 托管子进程随房间回收 | deliver 档 WAL 不放在临时房间目录里：父进程按房分配持久 outbox 目录，经 `-Davalonhelper.pluginOutbox` 注入子进程（`internal/hosted/manager.go::SetOutboxRoot` → `LaunchSpec.OutboxDir` → `internal/hosted/local.go`），临时目录被回收不影响未投递完的 `match.settled` |
+| deliver 落盘失败 | 该条记录从内存队列撤回（不留"幽灵"记录），本次结算视为未完成：`settled` 标志回滚、调用方不得当作已交接，内部计 `failed_handoff`（不进插件状态 JSON） |
 
 ## 幂等与去重窗口
 
@@ -44,8 +57,8 @@
 |---|---|---|
 | `eventId` 稳定性 | 发出时生成一次（ULID），重试/重放复用 | Avalon |
 | 去重窗口 | **≥24 小时**（覆盖最大事件年龄 + 重放） | 插件 |
-| 至多一次的事件 | 全部 veto 档：绝不重试 | — |
-| 至少一次的事件 | `game.over`（deliver） | 插件去重 |
+| 至多一次的事件 | 全部 veto 档：绝不重试；`room.operation.check`：每检查每操作至多一次 | — |
+| 至少一次的事件 | `game.over`、`match.settled`（deliver） | 插件去重 |
 | 尽力一次的事件 | 全部 observe 档：失败即弃 | 无需去重（但按 `eventId` 防重也无害） |
 
 ## 排查入口

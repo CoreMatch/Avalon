@@ -210,7 +210,7 @@ Cascade 的健康判定要求**连续两次探测成功**（[xref] Cascade
 
 ---
 
-## 4. 插件三档（运维视角）
+## 4. 插件档位（运维视角）
 
 开发视角见 [plugins/](plugins/README.md)；机制权威在
 `knowledge/0010-plugin-v2-implementation-status.md`。
@@ -260,6 +260,13 @@ Cascade 的健康判定要求**连续两次探测成功**（[xref] Cascade
 这五个事件名，填错启动失败。所有否决**超时/故障一律放行**（fail-open），
 插件挂了不会卡死服务器。
 
+第四档 consult（`room.operation.check`，竞赛托管房的操作准入检查）是唯一的
+例外，且不受 `vetoEvents` 管：授权写在 `competitionPolicies`
+（`policyVersion` → 有序检查列表）。required 检查拿不到有效裁决（插件不可达 /
+超时 / 应答畸形 / 回显绑定不符）时操作停在 `waiting`，**不动引擎、可编辑重
+试**；玩家侧拿到的是 202 + 回执，不是 5xx。运维症状：竞赛房"点了开赛但一直
+不开"，先看该操作的 `verdicts[]` 里缺的是哪个检查。
+
 ### 4.3 出问题怎么快速关掉
 
 没有热加载——关插件必须重启，但路径简单且可预期：
@@ -294,4 +301,6 @@ Cascade 的健康判定要求**连续两次探测成功**（[xref] Cascade
 | 重启时端口被占，新进程起不来 | `ps` 查残留的 avalon / java 进程 | SIGTERM 是优雅退出：与控制台 `exit` 同一条链，送终 helper 耗时十几秒（`internal/app/runtime.go::watchTerm`）；上一次没退完就起下一次，残留进程占端口。停服务要等它退出完成再起下一次；紧急时第二次 SIGTERM 强退。回归脚本实测 |
 
 日志位置：`data/logs/`；回放：`data/replays/`；插件投递队列（deliver 档
-WAL）：`data/plugins/outbox/`。
+WAL）：`data/plugins/outbox/`。竞赛托管子进程的 WAL 与操作回执账本在
+`data/hosted-rooms/`（`plugin-outbox/<roomId>/`、`receipts/`）——这两个目录
+必须比托管房长寿，别挂成临时盘。

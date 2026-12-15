@@ -7,7 +7,7 @@
 只写**现状**：怎么部署、怎么配置、怎么操作、怎么开发对接、出错怎么办。
 读者是部署者、运维与插件开发者。不写设计史（"原本打算…后来改成…"）。
 
-- `OPERATIONS.md`：配置面 / 大厅与路由 / 地图分发 / 插件三档 / 故障对照
+- `OPERATIONS.md`：配置面 / 大厅与路由 / 地图分发 / 插件档位 / 故障对照
 - `DISTRIBUTION.md`：分发形态、启动与升级
 - `HELPER-PROTOCOL.md`：helper 线协议（实现权威 `internal/game/external/protocol.go`）
 - `plugins/`：插件开发者文档与模板
