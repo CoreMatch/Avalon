@@ -120,6 +120,11 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("GET /v1/rooms/{code}/players", g.handlePlayers)
 	mux.HandleFunc("GET /v1/rooms/{code}/mods", g.handleRoomMods)
 	mux.HandleFunc("GET /v1/rooms/{code}/mods/{file}", g.handleRoomModFile)
+	mux.HandleFunc("GET /v1/hosted-rooms", g.handleHostedCapacity)
+	mux.HandleFunc("POST /v1/hosted-rooms", g.handleHostedCreate)
+	mux.HandleFunc("GET /v1/hosted-rooms/{id}", g.handleHostedReservation)
+	mux.HandleFunc("PUT /v1/hosted-rooms/{id}/admission", g.handleHostedAdmission)
+	mux.HandleFunc("DELETE /v1/hosted-rooms/{id}", g.handleHostedClose)
 	return mux
 }
 

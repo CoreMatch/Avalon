@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/CoreMatch/Avalon/internal/hosted"
 	"github.com/CoreMatch/Avalon/internal/net/core"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 )
@@ -43,6 +44,7 @@ type Config struct {
 	// ControlAddr /v1 控制面监听地址
 	ControlAddr   string
 	EndpointsPath string
+	HostedRooms   *hosted.Manager
 
 	// HelperReady 外部游戏内核 (helper) 就绪探针 (可选).
 	// 非 nil 时纳入 /v1/health 的 ready 判据 (DECISIONS D-21 修订):
@@ -82,6 +84,9 @@ func New(cfg Config, jti *JtiStore) (*Gateway, error) {
 	}
 	if (cfg.RequireChatSignIn || cfg.CommandCutover) && cfg.TrustMode == TrustOpen {
 		return nil, errors.New("gateway: chat sign-in and command cutover require cascadeTrustMode ip or pinned")
+	}
+	if cfg.HostedRooms != nil && cfg.TrustMode == TrustOpen {
+		return nil, errors.New("gateway: hosted room management requires a trusted Cascade control plane")
 	}
 
 	// 档位相关的配置校验 (DECISIONS D-24):

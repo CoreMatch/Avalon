@@ -1,12 +1,15 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/game"
 	"github.com/CoreMatch/Avalon/internal/game/external"
+	"github.com/CoreMatch/Avalon/internal/hosted"
 	"github.com/CoreMatch/Avalon/internal/net/gateway"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/file/plugindata"
@@ -59,6 +62,27 @@ func loadCascadeGateway() error {
 	if cfg.CascadeReportEndpoints {
 		endpointsPath = file.GetFolder("/data").ToFile("CascadeEndpoints.json").Path
 	}
+	var rooms *hosted.Manager
+	if cfg.CascadeHostedCapacity > 0 {
+		executable, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		launch, err := hosted.LocalLauncher(hosted.LocalConfig{
+			Executable:     executable,
+			Root:           filepath.Join(file.BasePath(), "data", "hosted-rooms"),
+			GameData:       filepath.Join(file.BasePath(), "data", "gameData"),
+			HelperPath:     anchorPath(cfg.GameHelperPath),
+			JavaPath:       anchorPath(cfg.JavaPath),
+			HelperArgs:     cfg.GameHelperArgs,
+			CommandCutover: cfg.CommandCutover,
+			SignInURL:      cfg.DirectChatSignInURL,
+		})
+		if err != nil {
+			return err
+		}
+		rooms = hosted.NewManager(cfg.CascadeHostedCapacity, launch)
+	}
 	gw, err := gateway.New(gateway.Config{
 		BackendID:          cfg.CascadeBackendID,
 		RoomCode:           roomCode,
@@ -71,11 +95,15 @@ func loadCascadeGateway() error {
 		TLSKey:             cfg.CascadeTLSKey,
 		ControlAddr:        cfg.CascadeControlAddr,
 		EndpointsPath:      endpointsPath,
+		HostedRooms:        rooms,
 		HelperReady:        helperReadyProbe(),
 		// 0 -> gateway 默认 5 秒 (契约 :58)
 		PendingTimeout: time.Duration(cfg.CascadePendingTimeoutSec) * time.Second,
 	}, gateway.NewJtiStore(jtiStore))
 	if err != nil {
+		if rooms != nil {
+			rooms.Stop()
+		}
 		return err
 	}
 
@@ -83,6 +111,9 @@ func loadCascadeGateway() error {
 	previousClose := global.CloseServerHook
 	global.CloseServerHook = func() {
 		gw.Stop()
+		if rooms != nil {
+			rooms.Stop()
+		}
 		previousClose()
 	}
 
