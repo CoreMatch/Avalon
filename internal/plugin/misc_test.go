@@ -127,8 +127,8 @@ func TestOutboxAppendPeekPopPersists(t *testing.T) {
 
 	o := openOutbox(f, 10)
 	for i := 0; i < 3; i++ {
-		if d := o.append(outboxRecord{EventID: "e" + string(rune('a'+i)), Event: EventGameOver, Body: "{}", Persist: true}); d != 0 {
-			t.Fatalf("未满不应丢弃: %d", d)
+		if d, err := o.append(outboxRecord{EventID: "e" + string(rune('a'+i)), Event: EventGameOver, Body: "{}", Persist: true}); d != 0 || err != nil {
+			t.Fatalf("未满不应丢弃/报错: %d %v", d, err)
 		}
 	}
 	if rec, ok := o.peek(); !ok || rec.EventID != "ea" {
@@ -154,7 +154,11 @@ func TestOutboxCapacityDropsOldest(t *testing.T) {
 
 	var totalDropped int
 	for i := 0; i < 5; i++ {
-		totalDropped += o.append(outboxRecord{EventID: "e" + string(rune('a'+i)), Event: EventGameOver, Body: "{}", Persist: true})
+		dropped, err := o.append(outboxRecord{EventID: "e" + string(rune('a'+i)), Event: EventGameOver, Body: "{}", Persist: true})
+		if err != nil {
+			t.Fatalf("落盘失败: %v", err)
+		}
+		totalDropped += dropped
 	}
 	if totalDropped != 3 {
 		t.Fatalf("累计丢弃 = %d, 期望 3", totalDropped)

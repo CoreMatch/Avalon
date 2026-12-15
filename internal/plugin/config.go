@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/CoreMatch/Avalon/internal/data/bean"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/jsonutil"
 )
@@ -52,6 +53,20 @@ type Config struct {
 	// GameplayVetoTimeoutMs 对局内否决 (unit.operation / factory.build) 的
 	// 绝对上限 —— 这类否决阻塞发起者的指令流, 预算远小于建房准入 (v2 新增)
 	GameplayVetoTimeoutMs int `json:"gameplayVetoTimeoutMs"`
+
+	// OutboxDir deliver 档 WAL 目录 (竞赛托管房 v1.11/v1.4.0 新增): 绝对路径
+	// 直接使用, 相对路径按 basePath 解析; 空 = "/data/plugins/outbox".
+	// 托管子进程由 internal/hosted/local.go 注入宿主持久区路径 (经环境变量
+	// avalonhelper.pluginOutbox, 优先级更高), 使其 deliver WAL 不随子进程
+	// 临时 basePath 被 RemoveAll 删除.
+	OutboxDir string `json:"outboxDir,omitempty"`
+	// CompetitionPolicies 竞赛操作检查策略 (avalon-plugin-v1 v1.4.0):
+	// policyVersion -> 有序的 room.operation.check 检查列表. 预留时绑定的
+	// policyVersion 在此查表; 未列出的 policyVersion 视为零检查直接放行.
+	// 整条决策的共享 deadline 取 admissionTimeoutMs (契约 "One bounded
+	// deadline ... is shared across the whole decision"), 再按各插件
+	// manifest 的 timeoutMs 收敛.
+	CompetitionPolicies map[string][]bean.PolicyCheck `json:"competitionPolicies,omitempty"`
 
 	Entries []Entry `json:"entries"`
 }
@@ -139,6 +154,16 @@ func (c *Config) validate() error {
 	}
 	if c.GameplayVetoTimeoutMs <= 0 {
 		c.GameplayVetoTimeoutMs = DefaultGameplayVetoTimeoutMs
+	}
+	for version, checks := range c.CompetitionPolicies {
+		if strings.TrimSpace(version) == "" {
+			return fmt.Errorf("plugin: competitionPolicies contains empty policyVersion key")
+		}
+		for _, check := range checks {
+			if strings.TrimSpace(check.Plugin) == "" {
+				return fmt.Errorf("plugin: competitionPolicies %q: check entry needs a non-empty plugin selector", version)
+			}
+		}
 	}
 
 	seen := make(map[string]bool, len(c.Entries))

@@ -10,6 +10,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +22,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/jsonutil"
 	"github.com/CoreMatch/Avalon/internal/util/log"
+	"github.com/CoreMatch/Avalon/internal/util/systemprops"
 	"github.com/CoreMatch/Avalon/internal/util/timeutil"
 )
 
@@ -45,6 +48,10 @@ type Hub struct {
 	stopOnce sync.Once
 	stopCh   chan struct{}
 	wg       sync.WaitGroup
+
+	// hostedMatch 托管竞赛子进程在开赛交接时绑定的比赛快照 (常规房恒 nil):
+	// game.over / 关闭路径据此发射 match.settled
+	hostedMatch atomic.Pointer[HostedMatchState]
 }
 
 // Plugin 是单个插件的运行时: 协商状态 + outbox + 投递 worker + 计数器
@@ -71,6 +78,13 @@ type Plugin struct {
 	dropped   atomic.Int64
 	denied    atomic.Int64
 	failOpen  atomic.Int64
+
+	// 有界重试队列的分列计数 (内部 metric, 不进任何公开 JSON 契约面):
+	// evicted = 队列满逐出; expired = 超过 MaxEventAgeHours 过期;
+	// failedHandoff = deliver 档 WAL 落盘永久失败 (持久化保证被打破).
+	evicted       atomic.Int64
+	expired       atomic.Int64
+	failedHandoff atomic.Int64
 }
 
 // Load 读取配置、校验、并行做首轮 manifest 协商, 并为每个启用的插件启动
@@ -111,7 +125,7 @@ func Load() (*Hub, error) {
 			raw, _ := hex.DecodeString(s) // validate 已保证可解码
 			p.secrets = append(p.secrets, raw)
 		}
-		p.outbox = openOutbox(outboxFile(e.Name), cfg.OutboxCapacity)
+		p.outbox = openOutbox(h.outboxFile(e.Name), cfg.OutboxCapacity)
 		h.plugins = append(h.plugins, p)
 	}
 
@@ -283,6 +297,7 @@ func (p *Plugin) run() {
 
 		if p.tooOld(rec) {
 			p.outbox.pop()
+			p.expired.Add(1)
 			p.dropped.Add(1)
 			log.Warnf("[Plugin]", "{0}: dropped event {1} (older than {2}h)", p.entry.Name, rec.EventID, p.hub.cfg.MaxEventAgeHours)
 			continue
@@ -635,6 +650,11 @@ func (h *Hub) enqueueEvent(eventName, eventID, body string, tier Tier) {
 	if len(h.plugins) == 0 {
 		return
 	}
+	// room.operation.check 是定向咨询, 由 hosted 流水线逐检查调用,
+	// 永不走广播入队 (误入队会让不相关插件收到 veto 载荷).
+	if eventName == EventRoomOperationCheck {
+		return
+	}
 	rec := outboxRecord{
 		EventID:      eventID,
 		Event:        eventName,
@@ -651,13 +671,69 @@ func (h *Hub) enqueueEvent(eventName, eventID, body string, tier Tier) {
 				continue
 			}
 		}
-		if dropped := p.outbox.append(rec); dropped > 0 {
+		dropped, err := p.outbox.append(rec)
+		if dropped > 0 {
+			p.evicted.Add(int64(dropped))
 			p.dropped.Add(int64(dropped))
 			log.Warnf("[Plugin]", "{0}: queue full, dropped {1} oldest event(s)", p.entry.Name, dropped)
+		}
+		if err != nil && rec.Persist {
+			// deliver 档落盘失败: 内存仍有记录, 重试 flush; 全败则计
+			// failed_handoff (先持久化再 ack 的前提被打破, 调用方决定后续)
+			p.failedHandoff.Add(1)
 		}
 		p.wake()
 	}
 }
+
+// enqueueDeliverSync 同步把一条 deliver 档事件写入每个相关插件的 WAL,
+// 并返回"是否全部落盘成功". 用于 match.settled 的"先持久化再 ack"纪律:
+// 落盘失败的记录仍留在内存队列 (worker 会重试投递), 但调用方不得把这条
+// 事件当作已获持久化保证 —— 返回 false 时应当回滚自身状态并重试.
+//
+// 每个插件最多重试 syncHandoffAttempts 次 flush; 仍失败则计 failed_handoff.
+func (h *Hub) enqueueDeliverSync(eventName, eventID, body string) bool {
+	if len(h.plugins) == 0 {
+		return true
+	}
+	rec := outboxRecord{
+		EventID:      eventID,
+		Event:        eventName,
+		EnqueuedAtMs: timeutil.ConcurrentMillis(),
+		Body:         body,
+		Persist:      tierFor(eventName) == TierDeliver,
+	}
+	allOK := true
+	for _, p := range h.plugins {
+		if p.disabled {
+			continue
+		}
+		if p.isReady() {
+			if _, ok := p.negotiatedFor(eventName); !ok {
+				continue
+			}
+		}
+		dropped, err := p.outbox.append(rec)
+		if dropped > 0 {
+			p.evicted.Add(int64(dropped))
+			p.dropped.Add(int64(dropped))
+			log.Warnf("[Plugin]", "{0}: queue full, dropped {1} oldest event(s)", p.entry.Name, dropped)
+		}
+		for attempt := 0; err != nil && attempt < syncHandoffAttempts; attempt++ {
+			err = p.outbox.flush()
+		}
+		if err != nil {
+			p.failedHandoff.Add(1)
+			allOK = false
+			log.Warnf("[Plugin]", "{0}: {1} WAL persist failed: {2}", p.entry.Name, eventName, err)
+		}
+		p.wake()
+	}
+	return allOK
+}
+
+// syncHandoffAttempts deliver 档同步落盘的额外重试次数 (磁盘抖动兜底)
+const syncHandoffAttempts = 3
 
 // --- v2 观察档 (observe) 发射入口 ---
 //
@@ -736,6 +812,11 @@ type PluginStatus struct {
 	Dropped         int64
 	Denied          int64
 	FailOpen        int64
+	// Evicted / Expired / FailedHandoff 是分列的丢弃与保证破坏计数
+	// (竞赛托管房 v1.4.0, 仅内部运维可见, 不进 /api/plugins 契约面)
+	Evicted       int64
+	Expired       int64
+	FailedHandoff int64
 }
 
 // Status 返回全部插件 (含停用) 的状态快照, 按配置顺序
@@ -753,7 +834,10 @@ func (h *Hub) Status() []PluginStatus {
 			Dropped:   p.dropped.Load(),
 			Denied:    p.denied.Load(),
 			FailOpen:  p.failOpen.Load(),
+			Evicted:   p.evicted.Load(),
+			Expired:   p.expired.Load(),
 		}
+		st.FailedHandoff = p.failedHandoff.Load()
 		if m := p.getManifest(); m != nil {
 			st.ManifestID = m.ID
 			st.ManifestVersion = m.Version
@@ -819,8 +903,39 @@ func jsonUnmarshal(data []byte, v any) error {
 	return json.NewDecoder(bytes.NewReader(data)).Decode(v)
 }
 
-func outboxFile(name string) *file.FileUtils {
-	return file.GetFolder("/data/plugins/outbox").ToFile(outboxFileName(name) + ".jsonl")
+// outboxFile 返回某插件 deliver 档 WAL 的落盘文件.
+//
+// deliver WAL 必须活在长寿命目录: 默认 basePath 下 "/data/plugins/outbox";
+// Config.OutboxDir (绝对路径直接用, 相对路径按 basePath 解析) 可注入覆盖;
+// 环境变量/系统属性 avalonhelper.pluginOutbox 优先级最高 —— 托管子进程
+// (internal/hosted/local.go) 的 basePath 是临时目录, 进程退出即被 RemoveAll,
+// 其 game.over / match.settled WAL 必须写到宿主持久区才谈得上跨重启重放.
+func (h *Hub) outboxFile(name string) *file.FileUtils {
+	return resolveOutboxFile(h.cfg.OutboxDir, name)
+}
+
+// outboxFile 包级入口: 无 Config 上下文 (测试/默认路径) 时解析 WAL 文件.
+func outboxFile(name string) *file.FileUtils { return resolveOutboxFile("", name) }
+
+func resolveOutboxFile(cfgDir, name string) *file.FileUtils {
+	dir := ""
+	if override, ok := systemprops.GetOrEnv("avalonhelper.pluginOutbox"); ok && strings.TrimSpace(override) != "" {
+		dir = strings.TrimSpace(override)
+	} else if cfgDir != "" {
+		dir = cfgDir
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(file.BasePath(), dir)
+		}
+	}
+	fileName := outboxFileName(name) + ".jsonl"
+	if dir == "" {
+		return file.GetFolder("/data/plugins/outbox").ToFile(fileName)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Warnf("[Plugin]", "outbox dir {0} unusable ({1}), falling back to /data/plugins/outbox", dir, err)
+		return file.GetFolder("/data/plugins/outbox").ToFile(fileName)
+	}
+	return &file.FileUtils{Path: filepath.Join(dir, fileName)}
 }
 
 // loadSummary 启动日志: 无插件时保持安静 (默认状态不打扰)

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"os"
 	"strings"
 	"sync"
 
@@ -60,8 +61,10 @@ func openOutbox(f *file.FileUtils, capacity int) *Outbox {
 }
 
 // append 入队; 容量满时丢最旧 (保最新), 返回被丢弃的条数.
-// 持久记录入队即落盘.
-func (o *Outbox) append(rec outboxRecord) (dropped int) {
+// 持久记录入队即落盘; 落盘失败作为 error 返回 (调用方据此走
+// "先持久化再 ack" 语义: match.settled 的引擎交接 ack 必须以 WAL
+// 落盘成功为前提). 内存队列仍然有效, 可用 flush 重试.
+func (o *Outbox) append(rec outboxRecord) (dropped int, err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for len(o.recs) >= o.cap {
@@ -70,9 +73,16 @@ func (o *Outbox) append(rec outboxRecord) (dropped int) {
 	}
 	o.recs = append(o.recs, rec)
 	if rec.Persist {
-		o.persist()
+		err = o.persist()
 	}
-	return dropped
+	return dropped, err
+}
+
+// flush 重试未落盘的持久记录 (无待写内容时 nil).
+func (o *Outbox) flush() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.persist()
 }
 
 // peek 取队首 (不移除)
@@ -134,8 +144,9 @@ func (o *Outbox) size() int {
 // persist 全量重写 WAL (事件量级小, 全量重写最简单且无碎片).
 // 只写持久记录: 观察档记录只存在于内存队列, 不落盘也不重放.
 //
-// 调用方必须持有 o.mu. 写失败只记日志: 内存队列仍然有效, 下次变更再写.
-func (o *Outbox) persist() {
+// 调用方必须持有 o.mu. 写失败返回 error 并保留脏状态: 内存队列仍然有效,
+// 下次变更或 flush 重试再写.
+func (o *Outbox) persist() error {
 	var b strings.Builder
 	for _, r := range o.recs {
 		if !r.Persist {
@@ -144,5 +155,9 @@ func (o *Outbox) persist() {
 		b.WriteString(jsonutil.ToJSON(r))
 		b.WriteByte('\n')
 	}
-	o.file.WriteFileBytes([]byte(b.String()))
+	if err := os.WriteFile(o.file.Path, []byte(b.String()), 0o644); err != nil {
+		log.Warnf("[Plugin]", "outbox {0} persist failed: {1}", o.file.Name(), err)
+		return err
+	}
+	return nil
 }

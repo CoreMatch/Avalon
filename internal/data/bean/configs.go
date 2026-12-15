@@ -102,6 +102,11 @@ type CoreConfig struct {
 	// CascadeRoomCode 本后端对 Cascade 暴露的唯一房间码; 空回落 ConfigServer.ServerID
 	CascadeRoomCode string `json:"cascadeRoomCode"`
 
+	// CascadeHostedCompetition 仅存在于托管竞赛子进程: Reserve(hostKind=service)
+	// 时冻结进子进程配置的 competition 快照 (含 generation). 父进程与常规子服恒为
+	// nil, 行为与现网完全一致.
+	CascadeHostedCompetition *HostedCompetition `json:"cascadeHostedCompetition,omitempty"`
+
 	// CascadeHideRoom hides this room from the proxy's in-game directory.
 	CascadeHideRoom bool `json:"cascadeHideRoom,omitempty"`
 	// CascadeExternalRoomAccess sets the server default to code-only when enabled.

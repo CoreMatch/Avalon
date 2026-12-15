@@ -1,12 +1,13 @@
-# 事件目录（契约 v1.2.0）
+# 事件目录（契约 v1.4.0）
 
-13 个事件，三档语义。所有事件共享信封字段：
+15 个事件，四档语义（veto / observe / deliver / consult）。所有事件共享信封字段：
 
 <!--
 机器可读事件清单（一致性检查读取此区块，勿改格式/语言标签）：
 - 代码 <-> 本区块：internal/plugin/eventcatalog_test.go::TestEventCatalogDocInSync
 - 三方（代码/openapi/本区块）：MC-Contract scripts/check-avalon-plugin-event-drift.sh
 增删事件时必须同步更新本区块、下方表格与 MC-Contract 契约。
+机器区块由 `go run ./scripts/plugin-events` 生成，勿手改。
 -->
 
 ```plugin-events
@@ -23,6 +24,8 @@ unit.operation
 factory.build
 connection.new
 player.kicked
+room.operation.check
+match.settled
 ```
 
 | 字段 | 说明 |

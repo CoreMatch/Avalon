@@ -31,6 +31,16 @@ const (
 	// EventPlayerKicked 踢出审计 (v1.2.0): observe 档, 单一踢出咽喉点
 	// (player.KickPlayer) 发射, 携带理由与重进锁定时长.
 	EventPlayerKicked = "player.kicked"
+
+	// EventRoomOperationCheck 竞赛托管房操作检查 (v1.4.0): 定向咨询档 ——
+	// 只由 hosted 操作流水线按 bound policyVersion 逐个检查调用, 永不广播
+	// 入队. 绑定竞赛 policy 的 required 检查 fail-closed (无 verdict →
+	// 操作停在 waiting, 零引擎调用); 普通房与既有 admitCore 路径不受影响.
+	EventRoomOperationCheck = "room.operation.check"
+	// EventMatchSettled 托管竞赛房终局结算事实 (v1.4.0): deliver 档
+	// (WAL 持久 + 有界重试 + 重启重放), 载荷携带开赛冻结的 starters 快照.
+	// outcome=unknown 的结算不参与自动计分 (契约语义: 引擎结果不确定).
+	EventMatchSettled = "match.settled"
 )
 
 // allEventNames 是协商与投递共用的事件全集 (版本协商逐个事件取交集)
@@ -48,6 +58,8 @@ var allEventNames = []string{
 	EventFactoryBuild,
 	EventConnectionNew,
 	EventPlayerKicked,
+	EventRoomOperationCheck,
+	EventMatchSettled,
 }
 
 // EventNames 返回事件全集的副本. 供一致性检查使用
@@ -58,12 +70,15 @@ func EventNames() []string { return append([]string(nil), allEventNames...) }
 
 // vetoGrantEvents 是需要运营显式授权才可进入否决模式的事件.
 // room.create 不在其中: 它沿用 v1 语义 (订阅即参与准入), 保持零回归.
+// room.operation.check 属竞赛运维授权类: 授权体现为把它绑定进某 policyVersion
+// (config competitionPolicies), 且要求 manifest 声明 veto mode 才有发言权.
 var vetoGrantEvents = map[string]bool{
-	EventPlayerJoin:    true,
-	EventUnitOperation: true,
-	EventFactoryBuild:  true,
-	EventConnectionNew: true,
-	EventGameStart:     true,
+	EventPlayerJoin:         true,
+	EventUnitOperation:      true,
+	EventFactoryBuild:       true,
+	EventConnectionNew:      true,
+	EventGameStart:          true,
+	EventRoomOperationCheck: true,
 }
 
 // Tier 是事件投递档位
@@ -76,12 +91,15 @@ const (
 	TierObserve
 )
 
-// tierFor 返回事件的投递档位; 否决调用不入队, 不在此列
+// tierFor 返回事件的投递档位; 否决调用不入队, 不在此列.
+// room.operation.check 是定向咨询, 永不入队 (返回 TierObserve 仅为穷举).
 func tierFor(eventName string) Tier {
-	if eventName == EventGameOver {
+	switch eventName {
+	case EventGameOver, EventMatchSettled:
 		return TierDeliver
+	default:
+		return TierObserve
 	}
-	return TierObserve
 }
 
 // PlayerInfo 是契约 PlayerInfo 段: Avalon 视角的玩家身份.
