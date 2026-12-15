@@ -106,8 +106,11 @@ unchanged in a standalone server and in a hosted child.
 
 Rejected: letting the child keep the WAL under its temp dir (deleted with the
 room); a second outbox implementation for competition mode (two durability
-paths drift); parent-side ingestion of leftover child WALs — not built, listed
-under boundaries.
+paths drift). Parent-side ingestion of leftover child WALs was rejected here
+too — and that rejection was wrong: the child is the only reader of its own
+WAL, so a plugin that stayed offline for the match's whole life left a durable
+record nobody would ever deliver, which is not what the contract's
+"longer-lived manager service" clause means. It is built now; see 014.
 
 ### 5. Write-ahead before ack, and withdrawal when the write fails
 

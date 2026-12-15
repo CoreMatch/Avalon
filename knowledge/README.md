@@ -23,7 +23,8 @@ other side leaves a one-line pointer.
 | [0010](./0010-plugin-v2-implementation-status.md) | Plugin Extension Points v2 — Implementation Status | Accepted |
 | [0011](./0011-map-distribution.md) | Map Distribution (Engine Streaming + Content Manifest) | Accepted |
 | [0012](./0012-lobby-boot-and-client-start-decoupling.md) | Lobby Boot and Client Start Decoupling (`cascadeLobby` / `clientStart`) | Accepted |
-| [0013](./0013-competition-hosted-room-runtime.md) | Competition Hosted Rooms: Fail-Closed Checks, Durable Settlement | Accepted |
+| [0013](./0013-competition-hosted-room-runtime.md) | Competition Hosted Rooms: Fail-Closed Checks, Durable Settlement | Accepted (§4's rejection of parent-side WAL replay superseded by 0014) |
+| [0014](./0014-hosted-wal-replay-in-the-manager-hub.md) | Hosted WAL Replay Lives in the Manager Hub | Accepted |
 
 Anchor checker: `bash /home/lnb/Desktop/HA/MC-Contract/scripts/check-knowledge-anchors.sh`
 (run from this repository's root).
