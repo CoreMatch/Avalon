@@ -45,16 +45,28 @@ func LocalLauncher(cfg LocalConfig) (Launch, error) {
 	return cfg.launch, nil
 }
 
-func (cfg LocalConfig) launch(ctx context.Context, id, creatorID string, ready func(ReadyRoom)) error {
+func (cfg LocalConfig) launch(ctx context.Context, spec LaunchSpec, ready func(ReadyRoom)) error {
+	id := spec.ID
 	dir, err := os.MkdirTemp(cfg.Root, "room-"+id+"-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if err := cfg.prepare(dir, id, creatorID); err != nil {
+	// deliver 档 WAL (game.over / match.settled) 必须活过临时房间目录的回收,
+	// 因此落在 Root 之下、临时目录之外的持久子目录 (契约: queue lives in the
+	// longer-lived Avalon side outside the temporary per-room data directory).
+	outbox := spec.OutboxDir
+	if outbox == "" {
+		outbox = filepath.Join(cfg.Root, "plugin-outbox", id)
+	}
+	if err := os.MkdirAll(outbox, 0o700); err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, cfg.Executable, "-noPrint", "-Davalonhelper.basePath="+dir)
+	if err := cfg.prepare(dir, spec); err != nil {
+		return err
+	}
+	args := []string{"-noPrint", "-Davalonhelper.basePath=" + dir, "-Davalonhelper.pluginOutbox=" + outbox}
+	cmd := exec.CommandContext(ctx, cfg.Executable, args...)
 	cmd.Dir = dir
 	configureParentExit(cmd)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -86,7 +98,8 @@ func (cfg LocalConfig) launch(ctx context.Context, id, creatorID string, ready f
 	return exitError
 }
 
-func (cfg LocalConfig) prepare(dir, id, creatorID string) error {
+func (cfg LocalConfig) prepare(dir string, spec LaunchSpec) error {
+	id, creatorID, competition := spec.ID, spec.CreatorID, spec.Competition
 	data := filepath.Join(dir, "data")
 	if err := os.Mkdir(data, 0o700); err != nil {
 		return err
@@ -102,6 +115,9 @@ func (cfg LocalConfig) prepare(dir, id, creatorID string) error {
 	core.CascadeReportEndpoints, core.CascadeTrustMode = true, "ip"
 	core.TrustedCascadeIPs, core.ClientStart = []string{"127.0.0.1"}, "deny"
 	core.CommandCutover, core.DirectChatSignInURL = cfg.CommandCutover, cfg.SignInURL
+	// 竞赛托管子进程: 预留时冻结的快照 (含 generation) 随配置下发, 子进程据此
+	// 呈现 competition 房语义; 玩家托管房恒为 nil, 配置字节不变.
+	core.CascadeHostedCompetition = competition
 	core.JavaPath, core.GameHelperPath, core.GameHelperArgs = cfg.JavaPath, cfg.HelperPath, cfg.HelperArgs
 	server := bean.NewServerConfig()
 	server.ServerID, server.OneAdmin, server.EnableAI = id, false, true

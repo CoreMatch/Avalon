@@ -12,8 +12,8 @@ import (
 )
 
 func TestHostedReservationRoutes(t *testing.T) {
-	manager := hosted.NewManager(1, func(ctx context.Context, id, creator string, ready func(hosted.ReadyRoom)) error {
-		ready(hosted.ReadyRoom{BackendID: id})
+	manager := hosted.NewManager(1, func(ctx context.Context, spec hosted.LaunchSpec, ready func(hosted.ReadyRoom)) error {
+		ready(hosted.ReadyRoom{BackendID: spec.ID})
 		<-ctx.Done()
 		return nil
 	})

@@ -125,6 +125,12 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("GET /v1/hosted-rooms/{id}", g.handleHostedReservation)
 	mux.HandleFunc("PUT /v1/hosted-rooms/{id}/admission", g.handleHostedAdmission)
 	mux.HandleFunc("DELETE /v1/hosted-rooms/{id}", g.handleHostedClose)
+	// v1.11 竞赛托管房: 类型化操作流水线 + 在位续租 (既有托管鉴权/信任档不变)
+	mux.HandleFunc("POST /v1/hosted-rooms/{id}/operations", g.handleHostedOperation)
+	mux.HandleFunc("GET /v1/hosted-rooms/{id}/operations/{operationId}", g.handleHostedReceipt)
+	mux.HandleFunc("POST /v1/hosted-rooms/{id}/renew", g.handleHostedRenew)
+	// 竞赛托管子进程侧的开赛交接 (父 Manager → 子 Avalon, 同一套控制面)
+	mux.HandleFunc("POST /v1/hosted-rooms/{id}/match/start", g.handleHostedMatchStart)
 	return mux
 }
 
