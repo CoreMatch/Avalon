@@ -194,11 +194,11 @@ type identityRequest struct {
 // 注册与游戏流量一直被 Session.AllowPacket 拦在引擎之外.
 func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("sessionID")
-	log.Debugf("[Cascade]", "identity bind request for session {0}", sessionID)
+	log.Debugf("[Cascade]", "identity bind requested")
 
 	var req identityRequest
 	if err := decodeBody(w, r, &req); err != nil {
-		log.Warnf("[Cascade]", "identity for {0}: bad body: {1}", sessionID, err)
+		log.Warnf("[Cascade]", "identity bind refused: bad body")
 		return
 	}
 	if req.Token == "" {
@@ -246,19 +246,19 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 
 	claims, err := g.verifier.Verify(req.Token, time.Now())
 	if err != nil {
-		log.Warnf("[Cascade]", "identity for {0}: token rejected: {1}", sessionID, err)
+		log.Warnf("[Cascade]", "identity bind refused: token rejected")
 		writeErr(w, http.StatusBadRequest, CodeSessionIdentityInvalid, err.Error())
 		return
 	}
 	if claims.Sid != sessionID {
-		log.Warnf("[Cascade]", "identity for {0}: token sid mismatch {1}", sessionID, claims.Sid)
+		log.Warnf("[Cascade]", "identity bind refused: session mismatch")
 		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "token sid does not match the session path")
 		return
 	}
 
 	s := g.registry.Get(sessionID)
 	if s == nil {
-		log.Warnf("[Cascade]", "identity for {0}: session not found", sessionID)
+		log.Warnf("[Cascade]", "identity bind refused: session not found")
 		writeErr(w, http.StatusNotFound, CodeSessionNotFound, "session is not pending")
 		return
 	}
@@ -270,11 +270,11 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		log.Warnf("[Cascade]", "identity for {0}: conflict (already bound)", sessionID)
+		log.Warnf("[Cascade]", "identity bind refused: session already bound")
 		writeErr(w, http.StatusConflict, CodeSessionIdentityConflict, "session already bound to a different identity")
 		return
 	case StateClosed:
-		log.Warnf("[Cascade]", "identity for {0}: session closed", sessionID)
+		log.Warnf("[Cascade]", "identity bind refused: session closed")
 		writeErr(w, http.StatusGone, CodeSessionExpired, "session is closed")
 		return
 	}
@@ -282,15 +282,15 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 	// PENDING: 先消费 jti (一次性, 持久化), 再迁移状态
 	if err := g.jti.Consume(claims.Jti, claims.Exp); err != nil {
 		if errors.Is(err, ErrJtiReplayed) {
-			log.Warnf("[Cascade]", "identity for {0}: jti replayed", sessionID)
+			log.Warnf("[Cascade]", "identity bind refused: token ID replayed")
 			writeErr(w, http.StatusBadRequest, CodeSessionIdentityReplayed, "token ID already consumed")
 			return
 		}
 		// 落盘失败不阻断 (内存账本仍保证进程内一次性, 见 JtiStore.Consume)
-		log.Warnf("[Cascade]", "jti store save failed: {0}", err)
+		log.Warnf("[Cascade]", "identity token ID store save failed")
 	}
 	if err := s.bind(claims.Sub, claims.Jti); err != nil {
-		log.Warnf("[Cascade]", "identity for {0}: bind failed: {1}", sessionID, err)
+		log.Warnf("[Cascade]", "identity bind failed")
 		if errors.Is(err, ErrSessionConflict) {
 			writeErr(w, http.StatusConflict, CodeSessionIdentityConflict, err.Error())
 			return
@@ -299,7 +299,7 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Clog("[Cascade] session {0} bound to player {1}", sessionID, claims.Sub)
+	log.Clog("[Cascade] identity bound")
 	w.WriteHeader(http.StatusNoContent)
 }
 

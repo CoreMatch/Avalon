@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/file/plugindata"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
+	"github.com/CoreMatch/Avalon/internal/util/log"
 )
 
 // --- TLS/密钥夹具 ---
@@ -287,6 +289,50 @@ func TestControlIdentityBind(t *testing.T) {
 	resp, body := doJSON(t, client, http.MethodPut, base+"/sessions/"+sess.ID+"/identity", map[string]string{"token": token2})
 	if resp.StatusCode != http.StatusConflict || body["code"] != CodeSessionIdentityConflict {
 		t.Fatalf("换 jti 应 409 %s, got %d %v", CodeSessionIdentityConflict, resp.StatusCode, body)
+	}
+}
+
+func TestControlIdentityLogsOutcomesWithoutPrivateValues(t *testing.T) {
+	gw, base, client, signer := controlFixture(t)
+	const sessionID = "11111111-1111-4111-8111-111111111111"
+	const otherSessionID = "22222222-2222-4222-8222-222222222222"
+	const playerID = "private-native-player"
+	const tokenID = "private-token-id"
+	const otherAudience = "private-unexpected-audience"
+	gw.Registry().Register(sessionID, nil)
+	now := time.Now().Unix()
+	token := signer.sign(t, "backend-t", sessionID, playerID, tokenID, now, now+30)
+	wrongSession := signer.sign(t, "backend-t", otherSessionID, playerID, tokenID, now, now+30)
+	wrongAudience := signer.sign(t, otherAudience, sessionID, playerID, tokenID, now, now+30)
+
+	var capture bytes.Buffer
+	previous := log.Output()
+	log.SetOutput(&capture)
+	defer log.SetOutput(previous)
+	for _, tc := range []struct {
+		token  string
+		status int
+	}{
+		{wrongSession, http.StatusBadRequest},
+		{wrongAudience, http.StatusBadRequest},
+		{token, http.StatusNoContent},
+	} {
+		resp, _ := doJSON(t, client, http.MethodPut, base+"/sessions/"+sessionID+"/identity", map[string]string{"token": tc.token})
+		if resp.StatusCode != tc.status {
+			t.Fatalf("identity status = %d, want %d", resp.StatusCode, tc.status)
+		}
+	}
+	log.SetOutput(previous)
+	got := capture.String()
+	for _, value := range []string{sessionID, otherSessionID, playerID, tokenID, otherAudience, token, wrongSession, wrongAudience} {
+		if strings.Contains(got, value) {
+			t.Fatal("identity diagnostic included a private value")
+		}
+	}
+	for _, outcome := range []string{"session mismatch", "token rejected", "identity bound"} {
+		if !strings.Contains(got, outcome) {
+			t.Errorf("missing identity outcome %q", outcome)
+		}
 	}
 }
 
