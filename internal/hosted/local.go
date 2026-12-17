@@ -15,17 +15,20 @@ import (
 	"time"
 
 	"github.com/CoreMatch/Avalon/internal/data/bean"
+	"github.com/CoreMatch/Avalon/internal/util/file"
+	"github.com/CoreMatch/Avalon/internal/util/file/plugindata"
 )
 
 type LocalConfig struct {
-	Executable     string
-	Root           string
-	GameData       string
-	HelperPath     string
-	JavaPath       string
-	HelperArgs     []string
-	CommandCutover bool
-	SignInURL      string
+	Executable       string
+	Root             string
+	GameData         string
+	HelperPath       string
+	JavaPath         string
+	HelperArgs       []string
+	NativeServerUUID string
+	CommandCutover   bool
+	SignInURL        string
 }
 
 func LocalLauncher(cfg LocalConfig) (Launch, error) {
@@ -107,6 +110,16 @@ func (cfg LocalConfig) prepare(dir string, spec LaunchSpec) error {
 	if err := os.CopyFS(filepath.Join(data, "gameData"), os.DirFS(cfg.GameData)); err != nil {
 		return err
 	}
+	// Stock clients derive their player ID from the advertised native server UUID.
+	// Keep that ID across the lobby's signed-in handoff without sharing mutable settings.
+	settings, err := plugindata.Open(&file.FileUtils{Path: filepath.Join(data, "Settings.bin")})
+	if err != nil {
+		return err
+	}
+	settings.SetString("serverHessUuid", cfg.NativeServerUUID)
+	if err := settings.Save(); err != nil {
+		return err
+	}
 	core := bean.NewCoreConfig()
 	core.Port, core.UplistEnable = 0, false
 	core.CascadeEnable, core.CascadeLobby, core.CascadeHideRoom = true, true, true
@@ -118,7 +131,9 @@ func (cfg LocalConfig) prepare(dir string, spec LaunchSpec) error {
 	// 竞赛托管子进程: 预留时冻结的快照 (含 generation) 随配置下发, 子进程据此
 	// 呈现 competition 房语义; 玩家托管房恒为 nil, 配置字节不变.
 	core.CascadeHostedCompetition = competition
-	core.JavaPath, core.GameHelperPath, core.GameHelperArgs = cfg.JavaPath, cfg.HelperPath, cfg.HelperArgs
+	core.JavaPath, core.GameHelperPath = cfg.JavaPath, cfg.HelperPath
+	// The Helper otherwise stores data beside the shared JAR, in the lobby's directory.
+	core.GameHelperArgs = append(append([]string(nil), cfg.HelperArgs...), "-Davalonhelper.dataPath="+dir)
 	server := bean.NewServerConfig()
 	server.ServerID, server.OneAdmin, server.EnableAI = id, false, true
 	server.AutoStartMinPlayerSize, server.SaveRePlayFile = -1, false

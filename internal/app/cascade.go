@@ -83,19 +83,24 @@ func loadCascadeGateway() error {
 	}
 	var rooms *hosted.Manager
 	if cfg.CascadeHostedCapacity > 0 {
+		// Persist a fresh lobby's UUID before the Helper can generate a different one.
+		if err := global.Core.Settings.Save(); err != nil {
+			return err
+		}
 		executable, err := os.Executable()
 		if err != nil {
 			return err
 		}
 		launch, err := hosted.LocalLauncher(hosted.LocalConfig{
-			Executable:     executable,
-			Root:           filepath.Join(file.BasePath(), "data", "hosted-rooms"),
-			GameData:       filepath.Join(file.BasePath(), "data", "gameData"),
-			HelperPath:     anchorPath(cfg.GameHelperPath),
-			JavaPath:       anchorPath(cfg.JavaPath),
-			HelperArgs:     cfg.GameHelperArgs,
-			CommandCutover: cfg.CommandCutover,
-			SignInURL:      cfg.DirectChatSignInURL,
+			Executable:       executable,
+			Root:             filepath.Join(file.BasePath(), "data", "hosted-rooms"),
+			GameData:         filepath.Join(file.BasePath(), "data", "gameData"),
+			HelperPath:       anchorPath(cfg.GameHelperPath),
+			JavaPath:         anchorPath(cfg.JavaPath),
+			HelperArgs:       cfg.GameHelperArgs,
+			NativeServerUUID: global.Core.ServerHessUUID,
+			CommandCutover:   cfg.CommandCutover,
+			SignInURL:        cfg.DirectChatSignInURL,
 		})
 		if err != nil {
 			return err
