@@ -112,7 +112,7 @@ func newHarness(t *testing.T) *harness {
 	clock := struct {
 		mu  sync.Mutex
 		now time.Time
-	}{now: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)}
+	}{now: time.Now().UTC().Truncate(time.Second)}
 	manager := NewManager(2, launch)
 	manager.SetClock(func() time.Time {
 		clock.mu.Lock()
@@ -523,7 +523,7 @@ func TestOperationAppliedAllocatesMatchIdAndRevision(t *testing.T) {
 	if receipt.Generation != h.generation(t) {
 		t.Fatalf("receipt generation = %q", receipt.Generation)
 	}
-	if receipt.CreatedAt.Format(time.RFC3339) != "2026-12-16T09:00:00Z" {
+	if !receipt.CreatedAt.Equal(h.start) {
 		t.Fatalf("created_at not second-precision UTC: %s", receipt.CreatedAt)
 	}
 	// matchId 必须在引擎调用之前落账
