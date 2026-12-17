@@ -46,10 +46,11 @@ func (b *Backend) Start(cfg game.MatchConfig) error {
 		b.mu.Unlock()
 	}
 
-	// 大厅模式 (CascadeLobby): 只建房 (room.create) 不开局 (room.start).
-	// 引擎起到大厅态, 玩家可连入停留, 但对局永不开始; 也不置 running.
+	// The Helper acknowledges room.create before the engine accepts connections.
+	// Wait for an engine-backed status before the lobby opens its game listener.
 	if cfg.Lobby {
-		return nil
+		_, err := b.Request(&Request{Op: OpRoomStatus, Room: cfg.RoomID})
+		return err
 	}
 
 	if _, err := b.Request(&Request{

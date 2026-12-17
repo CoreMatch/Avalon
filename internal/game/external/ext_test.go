@@ -30,13 +30,11 @@ func startRoom(t *testing.T, steps ...step) *Backend {
 	return b
 }
 
-// TestBackendStartLobbySkipsRoomStart 大厅模式 (MatchConfig.Lobby): 只建房
-// (room.create) 不开局 (room.start), 也不置 running. 脚本里故意不放
-// OpRoomStart 步骤 —— 若误发 room.start, 该请求无人应答, Start 将超时失败.
-func TestBackendStartLobbySkipsRoomStart(t *testing.T) {
+func TestBackendStartLobbyWaitsForEngineWithoutStartingMatch(t *testing.T) {
 	b, _, _, _ := setup(t,
 		step{wantOp: OpHello, reply: ok()},
 		step{wantOp: OpRoomCreate, reply: ok()},
+		step{wantOp: OpRoomStatus, reply: ok()},
 	)
 	if err := b.Start(game.MatchConfig{RoomID: "r1", MaxPlayer: 10, Lobby: true}); err != nil {
 		t.Fatalf("Start(lobby): %v", err)
@@ -46,6 +44,17 @@ func TestBackendStartLobbySkipsRoomStart(t *testing.T) {
 	}
 	if got := b.currentRoom(); got != "r1" {
 		t.Fatalf("currentRoom = %q, want r1", got)
+	}
+}
+
+func TestBackendStartLobbyReportsEngineReadinessFailure(t *testing.T) {
+	b, _, _, _ := setup(t,
+		step{wantOp: OpHello, reply: ok()},
+		step{wantOp: OpRoomCreate, reply: ok()},
+		step{wantOp: OpRoomStatus, reply: &Response{V: ProtocolVersion, Error: "engine not ready"}},
+	)
+	if err := b.Start(game.MatchConfig{RoomID: "r1", MaxPlayer: 10, Lobby: true}); err == nil {
+		t.Fatal("lobby started without a ready engine")
 	}
 }
 
