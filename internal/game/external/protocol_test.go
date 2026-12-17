@@ -122,6 +122,9 @@ func TestValidateRequest(t *testing.T) {
 		{"room 缺房间", &Request{V: ProtocolVersion, ID: 1, Op: OpRoomStart, Gen: 1}, "without room"},
 		{"conn 缺连接", &Request{V: ProtocolVersion, ID: 1, Op: OpConnOpen, Gen: 1, Room: "r1"}, "without conn"},
 		{"包缺类型", &Request{V: ProtocolVersion, ID: 1, Op: OpConnPacket, Gen: 1, Room: "r1", Conn: "c1"}, "without packet type"},
+		{"hosted host flag missing", &Request{V: ProtocolVersion, ID: 1, Op: OpConnRemoteHost, Gen: 1, Room: "r1", Conn: "c1"}, "requires room, conn and host"},
+		{"hosted seat change missing", &Request{V: ProtocolVersion, ID: 1, Op: OpConnHostedSeat, Gen: 1, Room: "r1", Conn: "c1", Seat: &HostedSeat{}}, "seat destination or team"},
+		{"hosted settings missing", &Request{V: ProtocolVersion, ID: 1, Op: OpRoomHostedSettings, Gen: 1, Room: "r1"}, "requires room and settings"},
 		{"未知 op", &Request{V: ProtocolVersion, ID: 1, Op: "room.teleport", Gen: 1}, "unknown op"},
 	}
 	for _, c := range cases {
@@ -132,6 +135,20 @@ func TestValidateRequest(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: 错误 = %v, 期望包含 %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestEncodeHostedRequests(t *testing.T) {
+	for _, req := range []Request{
+		{Op: OpConnRemoteHost, Room: "r1", Conn: "c1", Host: new(false)},
+		{Op: OpConnRemoteHost, Room: "r1", Conn: "c1", Host: new(true)},
+		{Op: OpConnHostedSeat, Room: "r1", Conn: "c1", Seat: &HostedSeat{Destination: new(0)}},
+		{Op: OpRoomHostedSettings, Room: "r1", Settings: &SettingsPayload{RevealedMap: new(false)}},
+	} {
+		req.V, req.ID, req.Gen = ProtocolVersion, 1, 1
+		if _, err := encodeRequest(&req); err != nil {
+			t.Errorf("encode %s: %v", req.Op, err)
 		}
 	}
 }

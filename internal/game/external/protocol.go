@@ -481,6 +481,11 @@ func validateRequest(req *Request) error {
 			return fmt.Errorf("%w: %s without room", ErrProtocol, req.Op)
 		}
 		return nil
+	case OpRoomHostedSettings:
+		if req.Room == "" || req.Settings == nil {
+			return fmt.Errorf("%w: %s requires room and settings", ErrProtocol, req.Op)
+		}
+		return nil
 	case OpRoomRemovePlayer:
 		// v2-ext: room + position 缺一不可; 位置从 0 开始, 0 合法
 		if req.Room == "" {
@@ -496,6 +501,16 @@ func validateRequest(req *Request) error {
 		}
 		if req.Conn == "" {
 			return fmt.Errorf("%w: %s without conn", ErrProtocol, req.Op)
+		}
+		return nil
+	case OpConnRemoteHost:
+		if req.Room == "" || req.Conn == "" || req.Host == nil {
+			return fmt.Errorf("%w: %s requires room, conn and host", ErrProtocol, req.Op)
+		}
+		return nil
+	case OpConnHostedSeat:
+		if req.Room == "" || req.Conn == "" || req.Seat == nil || (req.Seat.Destination == nil && req.Seat.Team == nil) {
+			return fmt.Errorf("%w: %s requires room, conn and a seat destination or team", ErrProtocol, req.Op)
 		}
 		return nil
 	case OpConnPacket:
