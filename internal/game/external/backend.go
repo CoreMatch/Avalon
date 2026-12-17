@@ -24,6 +24,8 @@ type Config struct {
 	WorkDir string
 	// ExtraArgs 追加给 java 的参数 (例如 -Xmx512m)
 	ExtraArgs []string
+	// WaitForLobbyEngine makes a newly hosted room wait for its cold engine before opening the game listener.
+	WaitForLobbyEngine bool
 
 	// StderrMax helper stderr 的保留上限, 默认 8KB
 	StderrMax int

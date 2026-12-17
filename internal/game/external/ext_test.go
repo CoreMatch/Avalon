@@ -30,12 +30,13 @@ func startRoom(t *testing.T, steps ...step) *Backend {
 	return b
 }
 
-func TestBackendStartLobbyWaitsForEngineWithoutStartingMatch(t *testing.T) {
+func TestBackendStartHostedLobbyWaitsForEngineWithoutStartingMatch(t *testing.T) {
 	b, _, _, _ := setup(t,
 		step{wantOp: OpHello, reply: ok()},
 		step{wantOp: OpRoomCreate, reply: ok()},
 		step{wantOp: OpRoomStatus, reply: ok()},
 	)
+	b.cfg.WaitForLobbyEngine = true
 	if err := b.Start(game.MatchConfig{RoomID: "r1", MaxPlayer: 10, Lobby: true}); err != nil {
 		t.Fatalf("Start(lobby): %v", err)
 	}
@@ -47,14 +48,25 @@ func TestBackendStartLobbyWaitsForEngineWithoutStartingMatch(t *testing.T) {
 	}
 }
 
-func TestBackendStartLobbyReportsEngineReadinessFailure(t *testing.T) {
+func TestBackendStartHostedLobbyReportsEngineReadinessFailure(t *testing.T) {
 	b, _, _, _ := setup(t,
 		step{wantOp: OpHello, reply: ok()},
 		step{wantOp: OpRoomCreate, reply: ok()},
 		step{wantOp: OpRoomStatus, reply: &Response{V: ProtocolVersion, Error: "engine not ready"}},
 	)
+	b.cfg.WaitForLobbyEngine = true
 	if err := b.Start(game.MatchConfig{RoomID: "r1", MaxPlayer: 10, Lobby: true}); err == nil {
 		t.Fatal("lobby started without a ready engine")
+	}
+}
+
+func TestBackendStartPermanentLobbyOpensWithoutWaitingForEngine(t *testing.T) {
+	b, _, _, _ := setup(t,
+		step{wantOp: OpHello, reply: ok()},
+		step{wantOp: OpRoomCreate, reply: ok()},
+	)
+	if err := b.Start(game.MatchConfig{RoomID: "r1", MaxPlayer: 10, Lobby: true}); err != nil {
+		t.Fatalf("Start(lobby): %v", err)
 	}
 }
 

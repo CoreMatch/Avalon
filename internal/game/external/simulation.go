@@ -47,10 +47,13 @@ func (b *Backend) Start(cfg game.MatchConfig) error {
 	}
 
 	// The Helper acknowledges room.create before the engine accepts connections.
-	// Wait for an engine-backed status before the lobby opens its game listener.
+	// A hosted room must complete an engine-backed status before Cascade can route into it.
 	if cfg.Lobby {
-		_, err := b.Request(&Request{Op: OpRoomStatus, Room: cfg.RoomID})
-		return err
+		if b.cfg.WaitForLobbyEngine {
+			_, err := b.Request(&Request{Op: OpRoomStatus, Room: cfg.RoomID})
+			return err
+		}
+		return nil
 	}
 
 	if _, err := b.Request(&Request{

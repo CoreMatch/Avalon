@@ -57,9 +57,10 @@ func attachSimulation() game.Simulation {
 	}
 
 	backend, err := external.New(external.Config{
-		JavaPath:   anchorPath(cfg.JavaPath),
-		HelperPath: anchorPath(cfg.GameHelperPath),
-		ExtraArgs:  cfg.GameHelperArgs,
+		JavaPath:           anchorPath(cfg.JavaPath),
+		HelperPath:         anchorPath(cfg.GameHelperPath),
+		ExtraArgs:          cfg.GameHelperArgs,
+		WaitForLobbyEngine: cfg.CascadeHostedCreatorID != "",
 	})
 	if err != nil {
 		// 与 loadLang 的策略一致: 外部依赖不可用不该让服务器起不来,
