@@ -20,15 +20,15 @@ import (
 )
 
 type LocalConfig struct {
-	Executable       string
-	Root             string
-	GameData         string
-	HelperPath       string
-	JavaPath         string
-	HelperArgs       []string
-	NativeServerUUID string
-	CommandCutover   bool
-	SignInURL        string
+	Executable        string
+	Root              string
+	GameData          string
+	HelperPath        string
+	JavaPath          string
+	HelperArgs        []string
+	ServerConnectUUID string
+	CommandCutover    bool
+	SignInURL         string
 }
 
 func LocalLauncher(cfg LocalConfig) (Launch, error) {
@@ -116,7 +116,7 @@ func (cfg LocalConfig) prepare(dir string, spec LaunchSpec) error {
 	if err != nil {
 		return err
 	}
-	settings.SetString("serverHessUuid", cfg.NativeServerUUID)
+	settings.SetString("serverConnectUuid", cfg.ServerConnectUUID)
 	if err := settings.Save(); err != nil {
 		return err
 	}

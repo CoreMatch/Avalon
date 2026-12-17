@@ -20,10 +20,10 @@ func TestPrepareIsolatesHostedHelperData(t *testing.T) {
 	}
 	args := []string{"-Xmx512m", "-Davalonhelper.dataPath=" + lobby}
 	cfg := LocalConfig{
-		GameData:         simulationData,
-		HelperPath:       filepath.Join(lobby, "avalon-helper.jar"),
-		HelperArgs:       args,
-		NativeServerUUID: "lobby-native-uuid",
+		GameData:          simulationData,
+		HelperPath:        filepath.Join(lobby, "avalon-helper.jar"),
+		HelperArgs:        args,
+		ServerConnectUUID: "lobby-connect-uuid",
 	}
 
 	for _, id := range []string{"first", "second"} {
@@ -47,7 +47,7 @@ func TestPrepareIsolatesHostedHelperData(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if uuid := settings.GetString("serverHessUuid", func() string { return "" }); uuid != cfg.NativeServerUUID || settings.Size() != 1 {
+		if uuid := settings.GetString("serverConnectUuid", func() string { return "" }); uuid != cfg.ServerConnectUUID || settings.Size() != 1 {
 			t.Fatalf("room %s did not inherit just the lobby's native UUID", id)
 		}
 	}

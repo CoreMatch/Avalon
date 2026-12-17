@@ -92,15 +92,15 @@ func loadCascadeGateway() error {
 			return err
 		}
 		launch, err := hosted.LocalLauncher(hosted.LocalConfig{
-			Executable:       executable,
-			Root:             filepath.Join(file.BasePath(), "data", "hosted-rooms"),
-			GameData:         filepath.Join(file.BasePath(), "data", "gameData"),
-			HelperPath:       anchorPath(cfg.GameHelperPath),
-			JavaPath:         anchorPath(cfg.JavaPath),
-			HelperArgs:       cfg.GameHelperArgs,
-			NativeServerUUID: global.Core.ServerHessUUID,
-			CommandCutover:   cfg.CommandCutover,
-			SignInURL:        cfg.DirectChatSignInURL,
+			Executable:        executable,
+			Root:              filepath.Join(file.BasePath(), "data", "hosted-rooms"),
+			GameData:          filepath.Join(file.BasePath(), "data", "gameData"),
+			HelperPath:        anchorPath(cfg.GameHelperPath),
+			JavaPath:          anchorPath(cfg.JavaPath),
+			HelperArgs:        cfg.GameHelperArgs,
+			ServerConnectUUID: global.Core.ServerConnectUUID,
+			CommandCutover:    cfg.CommandCutover,
+			SignInURL:         cfg.DirectChatSignInURL,
 		})
 		if err != nil {
 			return err
