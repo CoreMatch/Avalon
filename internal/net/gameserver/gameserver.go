@@ -655,17 +655,16 @@ func (g *GameVersionServer) SendRelayServerType(msg string, run func(string)) {
 	g.ConnectReceiveData.InputPassword = true
 }
 
-// SendRelayServerTypeReply 对应 sendRelayServerTypeReply(packet) (Relay flavour)
-//
-// 上游: inputPassword = false -> 解析 118 包里的 ID -> 调用并清空回调.
+// SendRelayServerTypeReply consumes the callback before invoking it. A
+// callback may open the next dialog and install a replacement callback.
 func (g *GameVersionServer) SendRelayServerTypeReply(p *packet.Packet) {
 	g.ConnectReceiveData.InputPassword = false
-
-	id := netconnectprotocol.RelayServerTypeReply(p)
-	if g.relaySelect != nil {
-		g.relaySelect(id)
-		g.relaySelect = nil
+	run := g.relaySelect
+	g.relaySelect = nil
+	if run == nil || (global.Config.DirectChatSignInURL != "" && g.ForwardedSignInRequired()) {
+		return
 	}
+	run(netconnectprotocol.RelayServerTypeReply(p))
 }
 
 // i18n 对应 Data.i18NBundle.getinput; 语言包缺失时原样返回 key

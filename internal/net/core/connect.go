@@ -110,21 +110,28 @@ func (a *AbstractNetConnect) IPLong24() string { return a.ConnectionAgreement.IP
 // Port 获取使用的本地端口
 func (a *AbstractNetConnect) Port() int { return a.ConnectionAgreement.LocalPort }
 
-// DirectChatSignInNotice handles deployments where Avalon has no local account
-// login. A Cascade gateway connection is subject to the edge's chat policy.
+// ForwardedSignInRequired reports whether the trusted proxy established a
+// forwarding session whose current account state cannot authorize actions.
+func (a *AbstractNetConnect) ForwardedSignInRequired() bool {
+	if ch := a.ConnectionAgreement.Channel; ch != nil {
+		if state, ok := ch.Gate.(interface{ ForwardedSignIn() (bool, bool) }); ok {
+			signedIn, negotiated := state.ForwardedSignIn()
+			return negotiated && !signedIn
+		}
+	}
+	return false
+}
+
+// DirectChatSignInNotice handles the entry point's sign-in requirement.
 func (a *AbstractNetConnect) DirectChatSignInNotice(entry string) string {
 	if entry == "" {
 		return ""
 	}
 	if ch := a.ConnectionAgreement.Channel; ch != nil && ch.Gate != nil {
-		state, ok := ch.Gate.(interface{ ForwardedSignIn() (bool, bool) })
-		if !ok {
-			return ""
+		if a.ForwardedSignInRequired() {
+			return "Sign in again to continue."
 		}
-		if signedIn, negotiated := state.ForwardedSignIn(); signedIn || !negotiated {
-			return ""
-		}
-		return "Sign in again to continue."
+		return ""
 	}
 	return "Register and sign in at " + entry + " before chatting."
 }
