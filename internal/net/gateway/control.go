@@ -110,6 +110,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("GET /v1/rooms", g.handleRooms)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/identity", g.handleIdentity)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/forwarded-state", g.handleForwardedState)
+	mux.HandleFunc("POST /v1/sessions/{sessionID}/lobby-step", g.handleLobbyStep)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/battleroom-guidance", g.handleBattleroomGuidance)
 	mux.HandleFunc("POST /v1/rooms/create", g.handleCreateRoom)
 	mux.HandleFunc("GET /v1/rooms/{code}", g.handleGetRoom)
@@ -151,6 +152,9 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 	response := map[string]string{"backendId": g.cfg.BackendID, "status": "ready"}
 	if r != nil && g.forwardingPeer(r.RemoteAddr, r.TLS) != "" {
 		response["forwardedSession"] = "v1"
+		if global.Config.CascadeLobby && global.Config.CascadeHostedCreatorID == "" {
+			response["lobbyWorkflow"] = "v1"
+		}
 	}
 	if catalog := g.playerCommandCatalog(); catalog != "" {
 		response["playerCommandCatalog"] = catalog

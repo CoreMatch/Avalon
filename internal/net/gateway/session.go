@@ -55,6 +55,7 @@ type Session struct {
 
 	forwardingPeer string
 	forwarded      forwardedState
+	lobby          lobbyWorkflow
 
 	battleroomGuidance func(string)
 	guidanceQueued     bool

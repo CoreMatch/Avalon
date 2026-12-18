@@ -79,6 +79,9 @@ func (g *Gateway) handleForwardedState(w http.ResponseWriter, r *http.Request) {
 	case state.Revision < s.forwarded.Revision || state.Revision == s.forwarded.Revision && !state.sameAs(s.forwarded):
 		writeErr(w, http.StatusConflict, CodeSessionIdentityConflict, "forwarded revision is stale or conflicting")
 	default:
+		if state.Method == "anonymous" || !now.Before(s.forwarded.ExpiresAt) {
+			s.lobby.active = 0
+		}
 		s.forwarded = state
 		w.WriteHeader(http.StatusNoContent)
 	}
