@@ -122,6 +122,19 @@ func New(con PlayerConnect, i18n func(key string, params ...any) string, data *D
 }
 
 // Con 返回当前绑定的连接 (可能为 nil)
+// SanctionIP returns the current player address if the connection can
+// provide one. Proxy wrappers may expose a transport peer for diagnostics.
+func (p *Player) SanctionIP() string {
+	con := p.Con()
+	if con == nil {
+		return ""
+	}
+	if source, ok := con.(interface{ SanctionIP() string }); ok {
+		return source.SanctionIP()
+	}
+	return con.IP()
+}
+
 func (p *Player) Con() PlayerConnect {
 	p.mu.RLock()
 	defer p.mu.RUnlock()

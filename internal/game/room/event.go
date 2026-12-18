@@ -218,8 +218,8 @@ func (r *ServerRoom) registerDefaultEvents() {
 		p := ev.Player
 		if global.Core != nil {
 			global.Core.Admin.BanUUID(p.ConnectHexID())
-			if con := p.Con(); con != nil {
-				global.Core.Admin.BanIP(con.IP())
+			if ip := p.SanctionIP(); ip != "" {
+				global.Core.Admin.BanIP(ip)
 			}
 		}
 		p.KickPlayer(p.GetInput("kick.ban"), 0)
@@ -235,8 +235,8 @@ func (r *ServerRoom) registerDefaultEvents() {
 		p := ev.Player
 		if global.Core != nil {
 			global.Core.Admin.UnBanUUID(p.ConnectHexID())
-			if con := p.Con(); con != nil {
-				global.Core.Admin.UnBanIP(con.IP())
+			if ip := p.SanctionIP(); ip != "" {
+				global.Core.Admin.UnBanIP(ip)
 			}
 		}
 		r.Call.SendSystemMessageLocal("unban.yes", p.Name())
@@ -245,11 +245,11 @@ func (r *ServerRoom) registerDefaultEvents() {
 	// --- registerPlayerIpBanEvent ---
 	event.Register(em, func(ev *event.PlayerIpBanEvent) {
 		p := ev.Player
-		if global.Core != nil {
-			if con := p.Con(); con != nil {
-				global.Core.Admin.BanIP(con.IP())
-			}
+		ip := p.SanctionIP()
+		if ip == "" || global.Core == nil || global.Core.Admin == nil {
+			return
 		}
+		global.Core.Admin.BanIP(ip)
 		p.KickPlayer(p.GetInput("kick.ban"), 0)
 		r.Call.SendSystemMessageLocal("ban.yes", p.Name())
 	})

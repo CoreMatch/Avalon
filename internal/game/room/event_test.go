@@ -374,3 +374,23 @@ func TestVoteStoppedOnCleanThread(t *testing.T) {
 type recordingVote struct{ stopped bool }
 
 func (v *recordingVote) StopVote() { v.stopped = true }
+
+type proxiedBanConn struct{ *fakeConn }
+
+func (proxiedBanConn) SanctionIP() string { return "" }
+
+func TestProxiedBanNeverSanctionsTransportPeer(t *testing.T) {
+	app := withTestGlobals(t)
+	r := newTestRoom(t, nil)
+	connection := proxiedBanConn{&fakeConn{ip: "127.0.0.1"}}
+	p := newNamedPlayer(connection, "proxied", "proxied-id")
+
+	r.EventManage.Fire(&event.PlayerIpBanEvent{Player: p})
+	if len(connection.kickReasons()) != 0 || app.Admin.BannedIPs.Size() != 0 {
+		t.Fatal("IP-only sanction must be refused when only the proxy peer is known")
+	}
+	r.EventManage.Fire(&event.PlayerBanEvent{Player: p})
+	if !app.Admin.IsUUIDBanned("proxied-id") || len(connection.kickReasons()) != 1 || app.Admin.BannedIPs.Size() != 0 {
+		t.Fatal("player ID ban must still apply without sanctioning the proxy peer")
+	}
+}

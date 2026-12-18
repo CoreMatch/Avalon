@@ -92,6 +92,16 @@ func (a *AbstractNetConnect) ProtocolProvider() IProtocolProvider {
 // IP 获取连接 IP
 func (a *AbstractNetConnect) IP() string { return a.ConnectionAgreement.IP }
 
+// SanctionIP returns the player address for an IP sanction. A gateway
+// connection exposes the proxy peer through IP. Until a trusted forwarding
+// mechanism supplies a player address, that connection has no sanction IP.
+func (a *AbstractNetConnect) SanctionIP() string {
+	if ch := a.ConnectionAgreement.Channel; ch != nil && ch.Gate != nil {
+		return ""
+	}
+	return a.IP()
+}
+
 // IPLong24 获取连接 IP 长整型
 func (a *AbstractNetConnect) IPLong24() string { return a.ConnectionAgreement.IPLong24 }
 

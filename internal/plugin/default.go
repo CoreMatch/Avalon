@@ -293,7 +293,7 @@ func RegisterRoomEvents(r *room.ServerRoom) {
 		}
 	})
 	event.Register(r.EventManage, func(ev *event.PlayerIpBanEvent) {
-		if h := Default(); h != nil && ev != nil && ev.Player != nil {
+		if h := Default(); h != nil && ev != nil && ev.Player != nil && ev.Player.SanctionIP() != "" {
 			h.EmitPlayerAction(EventPlayerIpBanned, r.GameSession.RoomID, PlayerInfoOf(ev.Player))
 		}
 	})
