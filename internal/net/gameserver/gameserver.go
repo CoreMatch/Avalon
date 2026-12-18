@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/CoreMatch/Avalon/internal/core/thread"
 	"github.com/CoreMatch/Avalon/internal/data/global"
@@ -423,6 +424,9 @@ func (g *GameVersionServer) confirmAdmission(check uint32) {
 
 func (g *GameVersionServer) publishBattleroomAdmission() {
 	if channel := g.ConnectionAgreement.Channel; channel != nil && channel.Gate != nil {
+		if gate, ok := channel.Gate.(interface{ RecordAdmission(time.Time) }); ok {
+			gate.RecordAdmission(g.room.CreatedAt)
+		}
 		if gate, ok := channel.Gate.(interface{ ConfirmBattleroom(func(string)) }); ok {
 			gate.ConfirmBattleroom(g.sendBattleroomGuidance)
 		}

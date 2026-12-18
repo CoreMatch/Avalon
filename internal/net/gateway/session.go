@@ -57,8 +57,9 @@ type Session struct {
 	forwarded      forwardedState
 	lobby          lobbyWorkflow
 
-	battleroomGuidance func(string)
-	guidanceQueued     bool
+	battleroomGuidance   func(string)
+	guidanceQueued       bool
+	admittedAtGeneration time.Time
 
 	// stopTimer 取消 pending 超时定时器 (绑定时调用)
 	stopTimer func()
