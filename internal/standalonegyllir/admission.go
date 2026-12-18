@@ -21,16 +21,17 @@ import (
 )
 
 type Config struct {
-	APIURL      string `json:"apiURL"`
-	CoreURL     string `json:"coreURL"`
-	Issuer      string `json:"issuer"`
-	Deployment  string `json:"deployment"`
-	ClientID    string `json:"clientID"`
-	Lobby       string `json:"lobby"`
-	Host        string `json:"host"`
-	Port        int    `json:"port"`
-	Certificate string `json:"certificate"`
-	PrivateKey  string `json:"privateKey"`
+	APIURL      string           `json:"apiURL"`
+	CoreURL     string           `json:"coreURL"`
+	Issuer      string           `json:"issuer"`
+	Deployment  string           `json:"deployment"`
+	ClientID    string           `json:"clientID"`
+	Lobby       string           `json:"lobby"`
+	Host        string           `json:"host"`
+	Port        int              `json:"port"`
+	Certificate string           `json:"certificate"`
+	PrivateKey  string           `json:"privateKey"`
+	Projection  ProjectionConfig `json:"projection"`
 }
 
 type Identity struct {
@@ -58,10 +59,12 @@ type verifier interface {
 }
 
 type Admission struct {
-	config Config
-	tls    *tls.Config
-	api    verifier
-	key    [32]byte
+	config    Config
+	tls       *tls.Config
+	api       verifier
+	key       [32]byte
+	listening atomic.Bool
+	room      func() RoomObservation
 }
 
 var active atomic.Pointer[Admission]
@@ -220,7 +223,7 @@ func (a *Admission) verify(ctx context.Context, conn net.Conn) (*Identity, error
 	if err != nil {
 		return reject(conn, "rw_request_invalid")
 	}
-	if hello.Lobby != a.config.Lobby || normalizeHost(hello.Host) != a.config.Host || hello.Port != a.config.Port {
+	if hello.Lobby != a.config.Lobby || normalizeHost(hello.Host) != a.config.Host || hello.Port != a.config.Port || !a.canJoin() {
 		return reject(conn, "rw_selection_invalid")
 	}
 	hello.Host = a.config.Host
@@ -270,6 +273,9 @@ func (a *Admission) verify(ctx context.Context, conn net.Conn) (*Identity, error
 			return reject(conn, decisionCode(err))
 		}
 		if identity != nil {
+			if !a.canJoin() {
+				return reject(conn, "rw_selection_invalid")
+			}
 			identity.ID = a.effectiveID(identity.ID)
 			err := writeFrame(conn, map[string]any{"type": "ready", "attempt_id": attempt.Attempt, "transfer_ports": []int{}})
 			return identity, err
@@ -280,4 +286,9 @@ func (a *Admission) verify(ctx context.Context, conn net.Conn) (*Identity, error
 			return reject(conn, "rw_attempt_expired")
 		}
 	}
+}
+
+func (a *Admission) canJoin() bool {
+	room := a.room()
+	return room.Open && !room.InGame && room.Players < room.Capacity
 }

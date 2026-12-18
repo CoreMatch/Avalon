@@ -220,6 +220,10 @@ func (s *NetService) OpenPortRange(port, startPort, endPort int) {
 		_ = listener.Close()
 		return
 	}
+	if gameNet != nil && gameNet.standalone != nil {
+		gameNet.standalone.SetListening(true)
+		s.closeSeq = append(s.closeSeq, func() { gameNet.standalone.SetListening(false) })
+	}
 	s.closeSeq = append(s.closeSeq, func() { _ = listener.Close() })
 	s.mu.Unlock()
 
@@ -251,6 +255,9 @@ func (s *NetService) OpenPortRange(port, startPort, endPort int) {
 
 	log.Clog("Start listening ...")
 	s.acceptLoop(listener)
+	if gameNet != nil && gameNet.standalone != nil {
+		gameNet.standalone.SetListening(false)
+	}
 }
 
 // acceptLoop 接受新连接并交给启动器

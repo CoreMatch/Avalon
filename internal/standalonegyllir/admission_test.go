@@ -87,7 +87,9 @@ func TestDirectSocketProofAndStockCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	api.http = fixture.Client()
-	admission := &Admission{config: cfg, api: api, tls: fixture.TLS}
+	admission := &Admission{config: cfg, api: api, tls: fixture.TLS, room: func() RoomObservation {
+		return RoomObservation{Capacity: 4, Open: true}
+	}}
 
 	exchange := func(t *testing.T, enhanced bool, conversation func(net.Conn)) *Identity {
 		t.Helper()

@@ -24,33 +24,42 @@ func (e socketDecision) Error() string { return string(e) }
 
 func decisionCode(err error) string {
 	var decision socketDecision
-	if errors.As(err, &decision) {
+	if errors.As(err, &decision) && strings.HasPrefix(string(decision), "rw_") {
 		return string(decision)
 	}
 	return unavailable.Error()
 }
 
 type api struct {
-	config Config
-	secret string
-	http   *http.Client
+	config   Config
+	secret   string
+	resource string
+	scope    string
+	http     *http.Client
 
 	mu        sync.Mutex
 	token     string
 	refreshAt time.Time
 }
 
+func validHTTPSRoot(root string) bool {
+	if root == "" || len(root) > 255 || strings.ContainsAny(root, "?# \t\r\n") {
+		return false
+	}
+	u, err := url.Parse(root)
+	return err == nil && u.Hostname() != "" && u.Scheme == "https" && u.User == nil
+}
+
 func newAPI(c Config, secret string) (*api, error) {
 	for _, root := range []*string{&c.APIURL, &c.CoreURL} {
 		*root = strings.TrimRight(*root, "/")
-		u, err := url.Parse(*root)
-		if err != nil || u.Hostname() == "" || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		if !validHTTPSRoot(*root) {
 			return nil, errors.New("standalone Gyllir API and Core require HTTPS roots")
 		}
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
-	return &api{config: c, secret: secret, http: &http.Client{
+	return &api{config: c, secret: secret, resource: c.APIURL, scope: "rw_challenge_register rw_challenge_consume", http: &http.Client{
 		Transport: transport, Timeout: 5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
@@ -65,9 +74,9 @@ func (a *api) credential(ctx context.Context) (string, error) {
 	if a.token != "" && time.Now().Before(a.refreshAt) {
 		return a.token, nil
 	}
-	form := url.Values{
-		"grant_type": {"client_credentials"}, "resource": {a.config.APIURL},
-		"scope": {"rw_challenge_register rw_challenge_consume"},
+	form := url.Values{"grant_type": {"client_credentials"}, "scope": {a.scope}}
+	if a.resource != "" {
+		form.Set("resource", a.resource)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.config.CoreURL+"/oauth/token", strings.NewReader(form.Encode()))
 	if err != nil {
@@ -137,7 +146,8 @@ func (a *api) call(req *http.Request, data any) error {
 	if !result.Success {
 		switch result.Code {
 		case "rw_request_invalid", "rw_selection_invalid", "rw_attempt_expired",
-			"rw_attempt_unknown", "rw_attempt_conflict", "rw_identity_conflict", "rw_auth_refused":
+			"rw_attempt_unknown", "rw_attempt_conflict", "rw_identity_conflict", "rw_auth_refused",
+			"oauth_invalid_grant", "oauth_login_required":
 			return socketDecision(result.Code)
 		default:
 			return unavailable

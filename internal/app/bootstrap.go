@@ -169,6 +169,12 @@ func (r *Runtime) Start() error {
 	// HeadlessModuleManage.hessLoaderMap[classLoader].room 的取用路径.
 	room.SetDefault(r.Session)
 
+	if gyllir != nil {
+		if err := startStandaloneProjection(gyllir, r.Session); err != nil {
+			return err
+		}
+	}
+
 	// game.over 订阅 (ADR-0006): 对局结束后把结算事件推给全部插件 (异步).
 	plugin.RegisterRoomEvents(r.Session)
 	if global.Config.CascadeHostedCreatorID != "" {
