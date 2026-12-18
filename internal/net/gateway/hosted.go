@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -30,19 +32,21 @@ func (g *Gateway) handleHostedCreate(w http.ResponseWriter, r *http.Request) {
 	// v1.11: hostKind 缺省 player (请求体与 v1.10 完全同形), service 房携带
 	// 预留即冻结的竞赛快照.
 	var req struct {
-		CreatorID   string                  `json:"creatorId"`
-		RequestID   string                  `json:"requestId"`
-		HostKind    string                  `json:"hostKind"`
-		Competition *bean.HostedCompetition `json:"competition"`
+		CreatorID         string                  `json:"creatorId"`
+		ManagedVisibility bool                    `json:"managedVisibility"`
+		RequestID         string                  `json:"requestId"`
+		HostKind          string                  `json:"hostKind"`
+		Competition       *bean.HostedCompetition `json:"competition"`
 	}
 	if err := decodeBody(w, r, &req); err != nil {
 		return
 	}
 	reservation, err := manager.Reserve(hosted.ReserveRequest{
-		CreatorID:   req.CreatorID,
-		RequestID:   req.RequestID,
-		HostKind:    req.HostKind,
-		Competition: req.Competition,
+		CreatorID:         req.CreatorID,
+		ManagedVisibility: req.ManagedVisibility,
+		RequestID:         req.RequestID,
+		HostKind:          req.HostKind,
+		Competition:       req.Competition,
 	})
 	writeReservation(w, http.StatusAccepted, reservation, err)
 }
@@ -150,6 +154,30 @@ func (g *Gateway) handleHostedAdmission(w http.ResponseWriter, r *http.Request) 
 	}
 	reservation, err := manager.Activate(r.PathValue("id"), req.CreatorID)
 	writeReservation(w, http.StatusOK, reservation, err)
+}
+
+func (g *Gateway) handleHostedVisibility(w http.ResponseWriter, r *http.Request) {
+	manager := g.hostedManager(w)
+	if manager == nil {
+		return
+	}
+	var req struct {
+		CreatorID     string    `json:"creatorId"`
+		RoomCreatedAt time.Time `json:"roomCreatedAt"`
+		Listed        *bool     `json:"listed"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF || req.CreatorID == "" ||
+		len(req.CreatorID) > 128 || req.RoomCreatedAt.IsZero() || req.Listed == nil {
+		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "creator, room generation and visibility are required")
+		return
+	}
+	if err := manager.SetListed(r.PathValue("id"), req.CreatorID, req.RoomCreatedAt, *req.Listed); err != nil {
+		writeHostedError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (g *Gateway) handleHostedClose(w http.ResponseWriter, r *http.Request) {

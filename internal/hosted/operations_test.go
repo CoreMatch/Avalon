@@ -892,3 +892,43 @@ func TestLaunchSpecCarriesPersistentOutbox(t *testing.T) {
 		t.Fatalf("child outboxes must be per-room and persistent: %q vs %q", player.OutboxDir, competition.OutboxDir)
 	}
 }
+
+func TestPlayerVisibilityRequiresActiveExactCreator(t *testing.T) {
+	h := newHarness(t)
+	reservation, err := h.manager.Reserve(ReserveRequest{CreatorID: "creator", RequestID: "visibility", ManagedVisibility: true})
+	if err != nil || reservation.Listed == nil || *reservation.Listed {
+		t.Fatalf("managed reservation did not start private: %+v %v", reservation, err)
+	}
+	h.id = reservation.ID
+	h.waitState(t, "ready")
+	reservation, err = h.manager.Reservation(h.id)
+	if err != nil || reservation.Room == nil {
+		t.Fatalf("reservation not ready: %+v %v", reservation, err)
+	}
+	generation := reservation.Room.CreatedAt
+	if err := h.manager.SetListed(h.id, "creator", generation, true); err != ErrConflict {
+		t.Fatalf("ready room publication returned %v", err)
+	}
+	if _, err := h.manager.Activate(h.id, "creator"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.manager.SetListed(h.id, "guest", generation, true); err != ErrConflict {
+		t.Fatalf("guest publication returned %v", err)
+	}
+	if err := h.manager.SetListed(h.id, "creator", generation.Add(time.Second), true); err != ErrConflict {
+		t.Fatalf("mismatched generation returned %v", err)
+	}
+	for range 2 {
+		if err := h.manager.SetListed(h.id, "creator", generation, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state, err := h.manager.Reservation(h.id)
+	if err != nil || state.Listed == nil || !*state.Listed || !state.Room.CreatedAt.Equal(generation) {
+		t.Fatalf("publication did not preserve active generation: %+v %v", state, err)
+	}
+	h.manager.Close(h.id)
+	if err := h.manager.SetListed(h.id, "creator", generation, true); err != ErrConflict {
+		t.Fatalf("closed room publication returned %v", err)
+	}
+}

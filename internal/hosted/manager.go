@@ -30,13 +30,13 @@ type ReadyRoom struct {
 
 // Reservation GET 回显 (契约 HostedReservation).
 //
-// v1.11 字段全部是指针/omitempty: 玩家托管房 (hostKind 缺省) 的序列化结果
-// 与 v1.10 逐字节一致, 竞赛房才出现 generation / revision / grantVersion /
-// expiresAt / competition.
+// Competition reservations carry their fixture state. Player reservations
+// carry the manager's listing visibility.
 type Reservation struct {
-	ID    string     `json:"id"`
-	State string     `json:"state"`
-	Room  *ReadyRoom `json:"room,omitempty"`
+	ID     string     `json:"id"`
+	State  string     `json:"state"`
+	Room   *ReadyRoom `json:"room,omitempty"`
+	Listed *bool      `json:"listed,omitempty"`
 
 	CreatorID    string           `json:"creatorId,omitempty"`
 	HostKind     string           `json:"hostKind,omitempty"`
@@ -195,7 +195,7 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if prior := m.byRequest[req.RequestID]; prior != nil {
-		if prior.creator != req.CreatorID {
+		if prior.creator != req.CreatorID || (prior.view.Listed != nil) != (hostKind == HostKindPlayer && req.ManagedVisibility) {
 			return Reservation{}, ErrConflict
 		}
 		return prior.view, nil
@@ -217,6 +217,9 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 	item := &entry{view: Reservation{ID: rand.Text(), State: "starting"}, creator: req.CreatorID,
 		request: req.RequestID, cancel: cancel}
 	seconds := lease
+	if hostKind == HostKindPlayer && req.ManagedVisibility {
+		item.view.Listed = new(bool)
+	}
 	if hostKind == HostKindService {
 		item.hostKind = hostKind
 		item.generation = newGeneration()
@@ -310,6 +313,18 @@ func (m *Manager) Reservation(id string) (Reservation, error) {
 		return Reservation{}, ErrNotFound
 	}
 	return item.view, nil
+}
+
+// SetListed applies the creator's visibility choice to the exact active room.
+func (m *Manager) SetListed(id, creator string, createdAt time.Time, listed bool) error {
+	return m.withEntry(id, func(item *entry) error {
+		if item.view.Listed == nil || item.creator != creator || item.view.State != "active" ||
+			item.view.Room == nil || !item.view.Room.CreatedAt.Equal(createdAt) {
+			return ErrConflict
+		}
+		item.view.Listed = &listed
+		return nil
+	})
 }
 
 func (m *Manager) Close(id string) {

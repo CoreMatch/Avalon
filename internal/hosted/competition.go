@@ -95,10 +95,11 @@ type CompetitionEcho struct {
 
 // ReserveRequest 预留输入 (v1.11 扩展 hostKind + competition).
 type ReserveRequest struct {
-	CreatorID   string
-	RequestID   string
-	HostKind    string
-	Competition *bean.HostedCompetition
+	ManagedVisibility bool
+	CreatorID         string
+	RequestID         string
+	HostKind          string
+	Competition       *bean.HostedCompetition
 }
 
 // newGeneration 生成 "gen_" + 26 字符 ULID: 一个房代号生命周期内的每一代
