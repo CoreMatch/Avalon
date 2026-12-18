@@ -87,7 +87,8 @@ type GameVersionServer struct {
 	permissionStatus core.ServerStatus
 
 	// relaySelect 对应 relaySelect: Relay 密码询问的回调 (Relay flavour)
-	relaySelect func(string)
+	relaySelect   func(string)
+	directAccount directAccountSession
 
 	// 地图分发失败分类状态 (协议 v4). 引擎开局会把自定义地图随
 	// START_GAME 流送给客户端; 这里记录"流送是否到达本连接"与
@@ -432,7 +433,9 @@ func (g *GameVersionServer) publishBattleroomAdmission() {
 		}
 		return
 	}
-	if global.Config.DirectChatSignInURL == "" {
+	if g.standaloneAccountService() != nil {
+		go func() { _ = g.SendSystemMessage("Use /login to sign in or /claim to create an account.") }()
+	} else if global.Config.DirectChatSignInURL == "" {
 		go g.sendBattleroomGuidance("")
 	}
 }
@@ -467,7 +470,12 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 		return
 	}
 
-	if notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL); notice != "" {
+	if accounts := g.standaloneAccountService(); accounts != nil {
+		if g.handleDirectAccountChat(accounts, message) {
+			p.Status = control.STOPPED
+			return
+		}
+	} else if notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL); notice != "" {
 		p.Status = control.STOPPED
 		_ = pl.SendSystemMessage(notice)
 		return
@@ -662,6 +670,9 @@ func (g *GameVersionServer) SendRelayServerType(msg string, run func(string)) {
 // SendRelayServerTypeReply consumes the callback before invoking it. A
 // callback may open the next dialog and install a replacement callback.
 func (g *GameVersionServer) SendRelayServerTypeReply(p *packet.Packet) {
+	if g.handleDirectAccountReply(p) {
+		return
+	}
 	g.ConnectReceiveData.InputPassword = false
 	run := g.relaySelect
 	g.relaySelect = nil

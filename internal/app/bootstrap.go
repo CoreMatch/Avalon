@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/CoreMatch/Avalon/internal/command"
 	"github.com/CoreMatch/Avalon/internal/data/bean"
@@ -19,6 +20,8 @@ import (
 	"github.com/CoreMatch/Avalon/internal/net/httpapi"
 	"github.com/CoreMatch/Avalon/internal/net/uplist"
 	"github.com/CoreMatch/Avalon/internal/plugin"
+	"github.com/CoreMatch/Avalon/internal/standalonesignin"
+	"github.com/CoreMatch/Avalon/internal/util/file"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 )
@@ -73,6 +76,18 @@ func (r *Runtime) Start() error {
 	if err := bean.ValidateCoreConfig(global.Config); err != nil {
 		return err
 	}
+
+	standaloneSignIn := global.Config.StandaloneAccounts
+	var accounts *standalonesignin.Service
+	if standaloneSignIn != nil {
+		var err error
+		accounts, err = standalonesignin.New(standaloneSignIn.CoreURL, standaloneSignIn.ClientID,
+			os.Getenv("AVALON_STANDALONE_CORE_SECRET"), filepath.Join(file.BasePath(), "data", "standalone-account-links"))
+		if err != nil {
+			return fmt.Errorf("standalone sign-in: %w", err)
+		}
+	}
+	standalonesignin.SetDefault(accounts)
 
 	// 进程外插件 hub (ADR-0006): 配置校验 + 首轮 manifest 协商 + 启动投递
 	// worker. 配置缺失/非法显式失败; 插件不可达只会在准入时 fail-open,

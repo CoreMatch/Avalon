@@ -13,7 +13,13 @@ import (
 )
 
 // CoreConfig 对应 BeanCoreConfig
+type StandaloneAccountConfig struct {
+	CoreURL  string `json:"coreURL"`
+	ClientID string `json:"clientID"`
+}
+
 type CoreConfig struct {
+	StandaloneAccounts *StandaloneAccountConfig `json:"standaloneAccounts,omitempty"`
 	// DirectChatSignInURL directs direct players to registration and sign-in.
 	// An empty value keeps direct chat available without an account.
 	DirectChatSignInURL string `json:"directChatSignInURL,omitempty"`
@@ -248,6 +254,9 @@ func (c CoreConfig) EffectiveExternalRoomAccess() string {
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
 // 避免带着错误语义运行.
 func ValidateCoreConfig(c CoreConfig) error {
+	if c.StandaloneAccounts != nil && c.CascadeEnable {
+		return fmt.Errorf("standaloneAccounts requires the direct game listener")
+	}
 	if c.CascadeHostedCapacity < 0 || (c.CascadeHostedCapacity > 0 && (!c.CascadeEnable || !c.CascadeLobby || c.CascadeHostedCreatorID != "" || c.CascadeTrustMode == "open")) {
 		return fmt.Errorf("cascadeHostedCapacity requires a trusted Cascade lobby with no room creator")
 	}
@@ -266,7 +275,7 @@ func ValidateCoreConfig(c CoreConfig) error {
 		}
 	}
 	if c.CommandCutover {
-		if c.DirectChatSignInURL == "" {
+		if c.DirectChatSignInURL == "" && c.StandaloneAccounts == nil {
 			return fmt.Errorf("directChatSignInURL is required in command cutover mode")
 		}
 		if c.DefStartCommand != "" && !strings.HasPrefix(c.DefStartCommand, "/") {
