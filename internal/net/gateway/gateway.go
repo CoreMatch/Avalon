@@ -249,6 +249,15 @@ func (g *Gateway) AcceptGame(ch *core.Channel) bool {
 	_ = conn.SetDeadline(time.Time{})
 	sess := g.registry.Register(sessionID, func() { _ = ch.Close() })
 
+	var tlsState *tls.ConnectionState
+	if wrapped, ok := conn.(*tls.Conn); ok {
+		state := wrapped.ConnectionState()
+		tlsState = &state
+	}
+	sess.mu.Lock()
+	sess.forwardingPeer = g.forwardingPeer(remote, tlsState)
+	sess.mu.Unlock()
+
 	ch.Conn = conn
 	ch.Gate = sess
 	log.Debugf("[Cascade]", "session {0} accepted (PENDING) from {1}", sessionID, remote)

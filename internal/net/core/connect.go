@@ -93,10 +93,12 @@ func (a *AbstractNetConnect) ProtocolProvider() IProtocolProvider {
 func (a *AbstractNetConnect) IP() string { return a.ConnectionAgreement.IP }
 
 // SanctionIP returns the player address for an IP sanction. A gateway
-// connection exposes the proxy peer through IP. Until a trusted forwarding
-// mechanism supplies a player address, that connection has no sanction IP.
+// connection can supply its player address through authenticated forwarding.
 func (a *AbstractNetConnect) SanctionIP() string {
 	if ch := a.ConnectionAgreement.Channel; ch != nil && ch.Gate != nil {
+		if source, ok := ch.Gate.(interface{ SanctionIP() string }); ok {
+			return source.SanctionIP()
+		}
 		return ""
 	}
 	return a.IP()
@@ -111,8 +113,18 @@ func (a *AbstractNetConnect) Port() int { return a.ConnectionAgreement.LocalPort
 // DirectChatSignInNotice handles deployments where Avalon has no local account
 // login. A Cascade gateway connection is subject to the edge's chat policy.
 func (a *AbstractNetConnect) DirectChatSignInNotice(entry string) string {
-	if entry == "" || (a.ConnectionAgreement.Channel != nil && a.ConnectionAgreement.Channel.Gate != nil) {
+	if entry == "" {
 		return ""
+	}
+	if ch := a.ConnectionAgreement.Channel; ch != nil && ch.Gate != nil {
+		state, ok := ch.Gate.(interface{ ForwardedSignIn() (bool, bool) })
+		if !ok {
+			return ""
+		}
+		if signedIn, negotiated := state.ForwardedSignIn(); signedIn || !negotiated {
+			return ""
+		}
+		return "Sign in again to continue."
 	}
 	return "Register and sign in at " + entry + " before chatting."
 }

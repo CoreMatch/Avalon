@@ -53,6 +53,9 @@ type Session struct {
 	playerID string // BOUND 后的游戏 UUID (JWT sub)
 	jti      string // 消费掉的令牌 ID (幂等重试用)
 
+	forwardingPeer string
+	forwarded      forwardedState
+
 	battleroomGuidance func(string)
 	guidanceQueued     bool
 

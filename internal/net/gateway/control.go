@@ -109,6 +109,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("GET /v1/health", g.handleHealth)
 	mux.HandleFunc("GET /v1/rooms", g.handleRooms)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/identity", g.handleIdentity)
+	mux.HandleFunc("PUT /v1/sessions/{sessionID}/forwarded-state", g.handleForwardedState)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/battleroom-guidance", g.handleBattleroomGuidance)
 	mux.HandleFunc("POST /v1/rooms/create", g.handleCreateRoom)
 	mux.HandleFunc("GET /v1/rooms/{code}", g.handleGetRoom)
@@ -136,7 +137,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 
 // --- 核心三端点: health / rooms / sessions identity ---
 
-func (g *Gateway) handleHealth(w http.ResponseWriter, _ *http.Request) {
+func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// ready 判据 (DECISIONS D-21, 2026-11-04 修订): 游戏监听已建立;
 	// 配置了 helper 时还须 helper 活着 (HelperReady 探针), 未配置维持现状.
 	if !g.Ready() {
@@ -148,6 +149,9 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	response := map[string]string{"backendId": g.cfg.BackendID, "status": "ready"}
+	if r != nil && g.forwardingPeer(r.RemoteAddr, r.TLS) != "" {
+		response["forwardedSession"] = "v1"
+	}
 	if catalog := g.playerCommandCatalog(); catalog != "" {
 		response["playerCommandCatalog"] = catalog
 	}

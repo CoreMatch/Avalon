@@ -371,6 +371,15 @@ func (g *GameVersionRelay) SendRelayServerTypeReply(p *packet.Packet) {
 
 	g.ConnectReceiveData.InputPassword = false
 
+	// Direct legacy relay dialogs may be used before chat sign-in. Only
+	// negotiated proxy sessions have authoritative account updates.
+	if ch := g.ConnectionAgreement.Channel; ch != nil {
+		if state, ok := ch.Gate.(interface{ ForwardedSignIn() (bool, bool) }); ok {
+			if signedIn, negotiated := state.ForwardedSignIn(); negotiated && !signedIn && global.Config.DirectChatSignInURL != "" {
+				return
+			}
+		}
+	}
 	id := relaypacket.RelayServerTypeReply(p)
 	if g.relaySelect == nil {
 		g.idCustom(id)
