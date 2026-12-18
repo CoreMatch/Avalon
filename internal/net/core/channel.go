@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/CoreMatch/Avalon/internal/io/packet"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 )
 
 // PacketGate 是网关模式下的包放行裁决接缝 (如 Cascade 会话绑定前的门控).
@@ -32,6 +33,11 @@ type Channel struct {
 
 	// Gate 网关模式门控; 明文直连模式恒为 nil (行为与既有完全一致)
 	Gate PacketGate
+
+	// DirectGyllir records the standalone ingress policy on this socket.
+	// DirectIdentity is set only after the v2 proof is consumed.
+	DirectGyllir   bool
+	DirectIdentity *standalonegyllir.Identity
 
 	LocalPort int
 

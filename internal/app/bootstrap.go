@@ -3,6 +3,7 @@ package app
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/net/httpapi"
 	"github.com/CoreMatch/Avalon/internal/net/uplist"
 	"github.com/CoreMatch/Avalon/internal/plugin"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/standalonesignin"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
@@ -88,6 +90,19 @@ func (r *Runtime) Start() error {
 		}
 	}
 	standalonesignin.SetDefault(accounts)
+
+	var gyllir *standalonegyllir.Admission
+	if cfg := global.Config.StandaloneGyllir; cfg != nil {
+		key, err := hex.DecodeString(os.Getenv("AVALON_STANDALONE_GYLLIR_IDENTITY_KEY"))
+		if err != nil || len(key) != 32 {
+			return fmt.Errorf("AVALON_STANDALONE_GYLLIR_IDENTITY_KEY must encode 32 bytes in hexadecimal")
+		}
+		gyllir, err = standalonegyllir.New(*cfg, os.Getenv("AVALON_STANDALONE_GYLLIR_CORE_SECRET"), key)
+		if err != nil {
+			return fmt.Errorf("standalone Gyllir: %w", err)
+		}
+	}
+	standalonegyllir.SetDefault(gyllir)
 
 	// 进程外插件 hub (ADR-0006): 配置校验 + 首轮 manifest 协商 + 启动投递
 	// worker. 配置缺失/非法显式失败; 插件不可达只会在准入时 fail-open,

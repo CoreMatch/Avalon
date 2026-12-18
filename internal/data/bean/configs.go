@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/util/mathutil"
@@ -19,6 +20,7 @@ type StandaloneAccountConfig struct {
 }
 
 type CoreConfig struct {
+	StandaloneGyllir   *standalonegyllir.Config `json:"standaloneGyllir,omitempty"`
 	StandaloneAccounts *StandaloneAccountConfig `json:"standaloneAccounts,omitempty"`
 	// DirectChatSignInURL directs direct players to registration and sign-in.
 	// An empty value keeps direct chat available without an account.
@@ -254,6 +256,9 @@ func (c CoreConfig) EffectiveExternalRoomAccess() string {
 // 与"配错就起不来"清单一致 (docs/OPERATIONS.md §1.3): 不静默纠正,
 // 避免带着错误语义运行.
 func ValidateCoreConfig(c CoreConfig) error {
+	if c.StandaloneGyllir != nil && (c.CascadeEnable || c.MixProtocolEnable || c.Port < 1 || c.Port > 65535) {
+		return fmt.Errorf("standaloneGyllir requires the direct TCP game listener")
+	}
 	if c.StandaloneAccounts != nil && c.CascadeEnable {
 		return fmt.Errorf("standaloneAccounts requires the direct game listener")
 	}

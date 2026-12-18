@@ -30,7 +30,7 @@ type directAccountSession struct {
 
 func (g *GameVersionServer) standaloneAccountService() *standalonesignin.Service {
 	ch := g.ConnectionAgreement.Channel
-	if ch == nil || ch.Gate != nil || global.Config.CascadeEnable {
+	if ch == nil || ch.Gate != nil || ch.DirectIdentity != nil || global.Config.CascadeEnable {
 		return nil
 	}
 	return standalonesignin.Default()

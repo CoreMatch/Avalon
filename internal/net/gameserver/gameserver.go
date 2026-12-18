@@ -22,6 +22,7 @@ import (
 	netpacket "github.com/CoreMatch/Avalon/internal/net/core/server/netpacket"
 	"github.com/CoreMatch/Avalon/internal/net/netconnectprotocol"
 	"github.com/CoreMatch/Avalon/internal/plugin"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/util/control"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/log"
@@ -87,8 +88,9 @@ type GameVersionServer struct {
 	permissionStatus core.ServerStatus
 
 	// relaySelect 对应 relaySelect: Relay 密码询问的回调 (Relay flavour)
-	relaySelect   func(string)
-	directAccount directAccountSession
+	relaySelect                func(string)
+	directAccount              directAccountSession
+	directVerifiedRegistration bool
 
 	// 地图分发失败分类状态 (协议 v4). 引擎开局会把自定义地图随
 	// START_GAME 流送给客户端; 这里记录"流送是否到达本连接"与
@@ -326,6 +328,11 @@ func (g *GameVersionServer) ReceivePacket(p *packet.Packet) {
 	case packettype.ACCEPT_START_GAME, packettype.TICK, packettype.GAMECOMMAND_RECEIVE:
 		g.noteStartAccepted()
 	case packettype.REGISTER_PLAYER:
+		if !g.applyDirectIdentity(p) {
+			_ = g.SendKick("This connection cannot use the submitted player identity.")
+			g.Disconnect()
+			return
+		}
 		if global.Config.CascadeHostedCreatorID != "" && !g.prepareHostedRegistration(h) {
 			return
 		}
@@ -435,7 +442,7 @@ func (g *GameVersionServer) publishBattleroomAdmission() {
 	}
 	if g.standaloneAccountService() != nil {
 		go func() { _ = g.SendSystemMessage("Use /login to sign in or /claim to create an account.") }()
-	} else if global.Config.DirectChatSignInURL == "" {
+	} else if g.hasDirectIdentity() || global.Config.DirectChatSignInURL == "" {
 		go g.sendBattleroomGuidance("")
 	}
 }
@@ -475,10 +482,12 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 			p.Status = control.STOPPED
 			return
 		}
-	} else if notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL); notice != "" {
-		p.Status = control.STOPPED
-		_ = pl.SendSystemMessage(notice)
-		return
+	} else if !g.hasDirectIdentity() {
+		if notice := g.DirectChatSignInNotice(global.Config.DirectChatSignInURL); notice != "" {
+			p.Status = control.STOPPED
+			_ = pl.SendSystemMessage(notice)
+			return
+		}
 	}
 	if global.Config.CascadeHostedCreatorID != "" && g.handleHostedPanel(message) {
 		p.Status = control.STOPPED
@@ -688,4 +697,26 @@ func i18n(key string, params ...any) string {
 		return key
 	}
 	return global.I18NBundle.GetInput(key, params...)
+}
+
+func (g *GameVersionServer) hasDirectIdentity() bool {
+	ch := g.ConnectionAgreement.Channel
+	return ch != nil && ch.DirectIdentity != nil
+}
+
+func (g *GameVersionServer) applyDirectIdentity(p *packet.Packet) bool {
+	ch := g.ConnectionAgreement.Channel
+	if ch == nil || !ch.DirectGyllir {
+		return true
+	}
+	if g.directVerifiedRegistration {
+		return false
+	}
+	body, err := standalonegyllir.Registration(p.Bytes, ch.DirectIdentity)
+	if err != nil {
+		return false
+	}
+	g.directVerifiedRegistration = ch.DirectIdentity != nil
+	p.Bytes = body
+	return true
 }

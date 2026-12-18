@@ -1,12 +1,14 @@
 package net
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/CoreMatch/Avalon/internal/io/packet"
 	"github.com/CoreMatch/Avalon/internal/io/packettype"
 	"github.com/CoreMatch/Avalon/internal/net/core"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/util/timeutil"
 )
@@ -100,6 +102,10 @@ type AbstractNet struct {
 	// (有意修正, 作者已批准, 2026-11-04; DECISIONS D-17/D-18)
 	gateway GameGateway
 
+	standalone  *standalonegyllir.Admission
+	ingress     context.Context
+	stopIngress context.CancelFunc
+
 	// channels 记录本监听器上的存活连接, 供 Close 时统一断开
 	channelsMu sync.Mutex
 	channels   map[*core.Channel]struct{}
@@ -123,11 +129,14 @@ func (n *AbstractNet) SetGateway(gw GameGateway) { n.gateway = gw }
 
 // NewAbstractNet 对应 AbstractNet(protocolProvider).init()
 func NewAbstractNet(protocolProvider core.IProtocolProvider) *AbstractNet {
+	ctx, cancel := context.WithCancel(context.Background())
 	n := &AbstractNet{
 		protocolProvider: protocolProvider,
 		IdleTrigger:      &AcceptorIdleStateTrigger{},
 		channels:         make(map[*core.Channel]struct{}),
 		scanDone:         make(chan struct{}),
+		ingress:          ctx,
+		stopIngress:      cancel,
 	}
 	go n.timeoutScanner()
 	return n
@@ -163,10 +172,14 @@ func (n *AbstractNet) snapshotChannels() []*core.Channel {
 }
 
 // trackChannel 登记存活连接
-func (n *AbstractNet) trackChannel(ch *core.Channel) {
+func (n *AbstractNet) trackChannel(ch *core.Channel) bool {
 	n.channelsMu.Lock()
+	defer n.channelsMu.Unlock()
+	if n.ingress.Err() != nil {
+		return false
+	}
 	n.channels[ch] = struct{}{}
-	n.channelsMu.Unlock()
+	return true
 }
 
 // untrackChannel 注销连接
@@ -187,8 +200,17 @@ func (n *AbstractNet) GetConnectSize() int { return n.IdleTrigger.GetConnectSize
 // 网关模式 (Cascade 后端契约): 连接先经 mTLS 握手 + CASC 前导 +
 // 会话登记, 通过后才进入常规协议处理; 任一步失败由网关断开.
 func (n *AbstractNet) HandleChannel(ch *core.Channel) {
-	if n.gateway != nil && !n.gateway.AcceptGame(ch) {
-		return
+	if n.gateway != nil {
+		if !n.gateway.AcceptGame(ch) {
+			return
+		}
+	} else if n.standalone != nil {
+		conn, identity, err := n.standalone.Accept(n.ingress, ch.Conn)
+		if err != nil {
+			_ = ch.Close()
+			return
+		}
+		ch.Conn, ch.DirectGyllir, ch.DirectIdentity = conn, true, identity
 	}
 	n.serveChannel(ch, nil)
 }
@@ -201,8 +223,11 @@ func (n *AbstractNet) HandleChannelPeeked(ch *core.Channel, peeked []byte) {
 
 // serveChannel 读取循环: 解码 -> 分发 -> 退出时清理连接
 func (n *AbstractNet) serveChannel(ch *core.Channel, peeked []byte) {
+	if !n.trackChannel(ch) {
+		_ = ch.Close()
+		return
+	}
 	n.IdleTrigger.ChannelUnregistered()
-	n.trackChannel(ch)
 	handler := NewServerHandler(ch, n)
 	dec := NewPacketStream()
 	go func() {
@@ -252,6 +277,7 @@ func (n *AbstractNet) dispatchAll(handler func(*packet.Packet) error, pkts []*pa
 
 // Close 对应 abstractNet.close(): 断开本监听器上的全部存活连接
 func (n *AbstractNet) Close() {
+	n.stopIngress()
 	n.scanDoneOnce.Do(func() { close(n.scanDone) })
 
 	n.channelsMu.Lock()

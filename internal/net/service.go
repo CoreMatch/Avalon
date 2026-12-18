@@ -18,6 +18,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/net/core"
 	nethttp "github.com/CoreMatch/Avalon/internal/net/http"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/util/mathutil"
 )
@@ -118,7 +119,9 @@ func NewNetService(id string, protocolProvider core.IProtocolProvider) *NetServi
 	case global.Config.MixProtocolEnable:
 		ns.start = NewStartMixProtocol(protocolProvider)
 	case core.CheckProtocolIsServer(protocolProvider.NetType()):
-		ns.start = NewAbstractNet(protocolProvider)
+		game := NewAbstractNet(protocolProvider)
+		game.standalone = standalonegyllir.Default()
+		ns.start = game
 	default:
 		switch protocolProvider.NetType() {
 		case core.DedicatedToTheBackend:
