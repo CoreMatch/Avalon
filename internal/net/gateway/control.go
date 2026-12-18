@@ -112,6 +112,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/forwarded-state", g.handleForwardedState)
 	mux.HandleFunc("POST /v1/sessions/{sessionID}/lobby-step", g.handleLobbyStep)
 	mux.HandleFunc("GET /v1/sessions/{sessionID}/admission", g.handleSessionAdmission)
+	mux.HandleFunc("POST /v1/sessions/{sessionID}/transfer-context", g.handleTransferContext)
 	mux.HandleFunc("PUT /v1/sessions/{sessionID}/battleroom-guidance", g.handleBattleroomGuidance)
 	mux.HandleFunc("POST /v1/rooms/create", g.handleCreateRoom)
 	mux.HandleFunc("GET /v1/rooms/{code}", g.handleGetRoom)
@@ -151,10 +152,13 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, CodeBackendNotReady, "external game helper is not ready")
 		return
 	}
-	response := map[string]string{"backendId": g.cfg.BackendID, "status": "ready"}
+	response := map[string]any{"backendId": g.cfg.BackendID, "status": "ready"}
 	if r != nil && g.forwardingPeer(r.RemoteAddr, r.TLS) != "" {
 		response["forwardedSession"] = "v1"
 		response["admissionStatus"] = "v1"
+		if tournamentReceiverReady() {
+			response["transferNamespaces"] = []string{"tournament"}
+		}
 		if global.Config.CascadeLobby && global.Config.CascadeHostedCreatorID == "" {
 			response["lobbyWorkflow"] = "v1"
 		}

@@ -57,9 +57,12 @@ type Session struct {
 	forwarded      forwardedState
 	lobby          lobbyWorkflow
 
-	battleroomGuidance   func(string)
-	guidanceQueued       bool
-	admittedAtGeneration time.Time
+	battleroomGuidance       func(string)
+	guidanceQueued           bool
+	admittedAtGeneration     time.Time
+	transferContextStarted   bool
+	transferContextDelivered bool
+	registrationStarted      bool
 
 	// stopTimer 取消 pending 超时定时器 (绑定时调用)
 	stopTimer func()
@@ -98,10 +101,17 @@ func (s *Session) Matches(playerID, jti string) bool {
 func (s *Session) AllowPacket(typeInt int) bool {
 	s.mu.Lock()
 	state := s.state
+	allowed := true
+	if state == StateBound && typeInt == int(packettype.REGISTER_PLAYER) {
+		allowed = !s.transferContextStarted || s.transferContextDelivered
+		if allowed {
+			s.registrationStarted = true
+		}
+	}
 	s.mu.Unlock()
 	switch state {
 	case StateBound:
-		return true
+		return allowed
 	case StatePending:
 		return typeInt == int(packettype.PREREGISTER_INFO_RECEIVE)
 	default:

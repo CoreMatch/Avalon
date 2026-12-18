@@ -11,13 +11,14 @@ import (
 // Manifest 是插件的自我描述 (契约 schemas.Manifest), 由插件在
 // GET {base}/v1/manifest 提供.
 type Manifest struct {
-	CommandCapability *CommandCapability `json:"commandCapability,omitempty"`
-	commandNames      map[string]string
-	Schema            string                     `json:"schema"`
-	Protocol          string                     `json:"protocol"`
-	ID                string                     `json:"id"`
-	Version           string                     `json:"version"`
-	Events            map[string]EventCapability `json:"events"`
+	TransferNamespaces []string           `json:"transferNamespaces,omitempty"`
+	CommandCapability  *CommandCapability `json:"commandCapability,omitempty"`
+	commandNames       map[string]string
+	Schema             string                     `json:"schema"`
+	Protocol           string                     `json:"protocol"`
+	ID                 string                     `json:"id"`
+	Version            string                     `json:"version"`
+	Events             map[string]EventCapability `json:"events"`
 	// TimeoutMs 插件自报处理预算; Avalon 用自己的上限取 min 封顶
 	TimeoutMs int `json:"timeoutMs"`
 	// MaxConcurrency v1 保留: 实际恒为单 worker (保序), >1 按 1 处理

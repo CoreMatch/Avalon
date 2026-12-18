@@ -74,6 +74,7 @@ type Config struct {
 
 // Entry 单个插件的运营配置
 type Entry struct {
+	TransferNamespaces []string `json:"transferNamespaces,omitempty"`
 	// CommandPluginID grants command ownership to the matching authenticated manifest ID.
 	CommandPluginID string `json:"commandPluginId,omitempty"`
 	// Name 插件名, 唯一, 用于日志/状态/outbox 文件名
@@ -169,6 +170,7 @@ func (c *Config) validate() error {
 
 	seen := make(map[string]bool, len(c.Entries))
 	commandIDs := make(map[string]bool, len(c.Entries))
+	transferOwners := make(map[string]bool)
 	for i, e := range c.Entries {
 		if strings.TrimSpace(e.Name) == "" {
 			return fmt.Errorf("plugin: entry %d: empty name", i)
@@ -185,6 +187,13 @@ func (c *Config) validate() error {
 				return fmt.Errorf("plugin: duplicate commandPluginId %q", id)
 			}
 			commandIDs[id] = true
+		}
+
+		for _, namespace := range e.TransferNamespaces {
+			if namespace != "tournament" || transferOwners[namespace] {
+				return fmt.Errorf("plugin: invalid or duplicate transfer namespace %q", namespace)
+			}
+			transferOwners[namespace] = true
 		}
 
 		u, err := url.Parse(e.BaseURL)
