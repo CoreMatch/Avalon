@@ -49,6 +49,13 @@ func TestForwardedStateBindsPeerPlayerAndRevision(t *testing.T) {
 	if s.SanctionIP() != "203.0.113.7" || s.currentForwardedState().Method != "local" {
 		t.Fatal("trusted state missing after update")
 	}
+	wrongDestination := state
+	wrongDestination.BackendID = "other"
+	wrongDestination.Revision++
+	send("127.0.0.1:5678", wrongDestination, http.StatusBadRequest)
+	if current := s.currentForwardedState(); current.BackendID != "lobby" || current.Revision != 1 || s.SanctionIP() != "203.0.113.7" {
+		t.Fatal("wrong destination changed the current player state")
+	}
 	changed := state
 	changed.Method = "anonymous"
 	send("127.0.0.1:1234", changed, http.StatusConflict)
