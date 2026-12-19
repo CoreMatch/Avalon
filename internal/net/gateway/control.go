@@ -162,8 +162,12 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 		if tournamentReceiverReady() {
 			response["transferNamespaces"] = []string{"tournament"}
 		}
-		if global.Config.CascadeLobby && global.Config.CascadeHostedCreatorID == "" {
-			response["lobbyWorkflow"] = "v1"
+		if global.Config.CascadeLobby {
+			if global.Config.CascadeHostedCreatorID == "" {
+				response["lobbyWorkflow"] = "v1"
+			} else if global.Config.CascadeHostedCompetition == nil {
+				response["hostedWorkflow"] = "v1"
+			}
 		}
 	}
 	if g.cfg.CommandCutover {

@@ -45,7 +45,7 @@ type lobbyWorkflow struct {
 
 func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 	peer := g.forwardingPeer(r.RemoteAddr, r.TLS)
-	if peer == "" || !global.Config.CascadeLobby || global.Config.CascadeHostedCreatorID != "" {
+	if peer == "" || !global.Config.CascadeLobby {
 		writeErr(w, http.StatusForbidden, CodeForbidden, "trusted lobby peer required")
 		return
 	}
@@ -54,6 +54,11 @@ func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 	var req lobbyRequest
 	if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || !req.valid() {
 		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "invalid lobby input")
+		return
+	}
+	creator := global.Config.CascadeHostedCreatorID
+	if global.Config.CascadeHostedCompetition != nil || (req.Event == "publish") != (creator != "") {
+		writeErr(w, http.StatusForbidden, CodeForbidden, "workflow unavailable in this room")
 		return
 	}
 	s := g.registry.Get(r.PathValue("sessionID"))
@@ -68,7 +73,21 @@ func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, CodeForbidden, "signed-in lobby session required")
 		return
 	}
-	result, accepted := s.lobby.step(req, strings.HasPrefix(s.forwarded.Locale, "zh"))
+	zh := strings.HasPrefix(s.forwarded.Locale, "zh")
+	if req.Event == "publish" {
+		allowed := s.playerID == creator && !s.admittedAtGeneration.IsZero() && strings.TrimSpace(req.Input) == ""
+		s.mu.Unlock()
+		result := lobbyResponse{Action: "publish"}
+		if !allowed {
+			result = lobbyResponse{Action: "stay", Text: "Only the host of an active room can use /publish."}
+			if zh {
+				result.Text = "只有已进入房间的房主可以使用 /publish。"
+			}
+		}
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+	result, accepted := s.lobby.step(req, zh)
 	s.mu.Unlock()
 	if !accepted {
 		writeErr(w, http.StatusConflict, CodeSessionIdentityConflict, "lobby prompt is stale")
@@ -79,7 +98,7 @@ func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 
 func (r lobbyRequest) valid() bool {
 	switch r.Event {
-	case "open", "input", "unavailable", "creation_failed", "goto":
+	case "open", "input", "unavailable", "creation_failed", "goto", "publish":
 	default:
 		return false
 	}
