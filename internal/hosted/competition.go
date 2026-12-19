@@ -99,6 +99,7 @@ type ReserveRequest struct {
 	CreatorID         string
 	RequestID         string
 	NativeServerUUID  string
+	RoutePeer         string
 	HostKind          string
 	Competition       *bean.HostedCompetition
 }

@@ -287,7 +287,7 @@ func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
 	for _, name := range []string{"first", "second"} {
 		go func() {
 			<-ready
-			request := ReserveRequest{CreatorID: name, RequestID: name, ManagedVisibility: true, NativeServerUUID: "source-lobby-uuid"}
+			request := ReserveRequest{CreatorID: name, RequestID: name, ManagedVisibility: true, NativeServerUUID: "source-lobby-uuid", RoutePeer: name}
 			room, err := manager.Reserve(request)
 			results <- attempt{request, room, err}
 		}()
@@ -313,10 +313,22 @@ func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
 		return Reservation{}
 	}
 	original := wait(winner.room.ID, "ready")
+	_, lifetime, err := manager.RoomRoute(original.ID, winner.request.RoutePeer, original.Room.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := manager.RoomRoute(original.ID, loser.request.RoutePeer, original.Room.CreatedAt); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another peer took the room route: %v", err)
+	}
 	if _, err := manager.Activate(original.ID, winner.request.CreatorID); err != nil {
 		t.Fatal(err)
 	}
 	manager.Close(original.ID)
+	select {
+	case <-lifetime.Done():
+	default:
+		t.Fatal("closing a reservation left an open route lifetime")
+	}
 	wait(original.ID, "closed")
 	replayed, err := manager.Reserve(winner.request)
 	if err != nil || replayed.ID != original.ID || replayed.State != "closed" || replayed.NativeServerUUID != winner.request.NativeServerUUID {
@@ -327,6 +339,11 @@ func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
 	if _, err := manager.Reserve(changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("reservation replay changed native identity: %v", err)
 	}
+	changed = winner.request
+	changed.RoutePeer = loser.request.RoutePeer
+	if _, err := manager.Reserve(changed); !errors.Is(err, ErrConflict) {
+		t.Fatalf("reservation replay changed route owner: %v", err)
+	}
 	second, err := manager.Reserve(loser.request)
 	if err != nil {
 		t.Fatal(err)
@@ -334,6 +351,9 @@ func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
 	replacement := wait(second.ID, "ready")
 	if original.Room.RoomCode != replacement.Room.RoomCode || original.Room.CreatedAt.Equal(replacement.Room.CreatedAt) {
 		t.Fatal("fixture must reuse the room number with a new generation")
+	}
+	if _, _, err := manager.RoomRoute(replacement.ID, loser.request.RoutePeer, original.Room.CreatedAt); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("obsolete generation opened a route to the replacement: %v", err)
 	}
 	if _, err := manager.Activate(replacement.ID, winner.request.CreatorID); !errors.Is(err, ErrConflict) {
 		t.Fatalf("obsolete creator activated replacement: %v", err)

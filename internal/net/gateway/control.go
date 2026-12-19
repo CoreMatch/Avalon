@@ -127,6 +127,7 @@ func (g *Gateway) controlRouter() *http.ServeMux {
 	mux.HandleFunc("GET /v1/hosted-rooms", g.handleHostedCapacity)
 	mux.HandleFunc("POST /v1/hosted-rooms", g.handleHostedCreate)
 	mux.HandleFunc("GET /v1/hosted-rooms/{id}", g.handleHostedReservation)
+	mux.HandleFunc("GET /v1/hosted-rooms/{id}/tunnel/{channel}", g.handleHostedTunnel)
 	mux.HandleFunc("PUT /v1/hosted-rooms/{id}/admission", g.handleHostedAdmission)
 	mux.HandleFunc("PUT /v1/hosted-rooms/{id}/visibility", g.handleHostedVisibility)
 	mux.HandleFunc("DELETE /v1/hosted-rooms/{id}", g.handleHostedClose)
@@ -158,6 +159,9 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 		response["admissionStatus"] = "v1"
 		if g.cfg.HostedRooms != nil {
 			response["hostedIdentityBinding"] = "v1"
+			if g.cfg.TrustMode == TrustPinned {
+				response["hostedTunnel"] = "v1"
+			}
 		}
 		if tournamentReceiverReady() {
 			response["transferNamespaces"] = []string{"tournament"}

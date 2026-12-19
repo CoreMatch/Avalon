@@ -42,7 +42,12 @@ func (g *Gateway) handleHostedCreate(w http.ResponseWriter, r *http.Request) {
 	if err := decodeBody(w, r, &req); err != nil {
 		return
 	}
+	var routePeer string
+	if g.cfg.TrustMode == TrustPinned && req.HostKind != hosted.HostKindService {
+		routePeer = g.forwardingPeer(r.RemoteAddr, r.TLS)
+	}
 	reservation, err := manager.Reserve(hosted.ReserveRequest{
+		RoutePeer:         routePeer,
 		CreatorID:         req.CreatorID,
 		ManagedVisibility: req.ManagedVisibility,
 		RequestID:         req.RequestID,

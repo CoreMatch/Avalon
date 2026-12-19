@@ -67,11 +67,13 @@ type LaunchSpec struct {
 type Launch func(ctx context.Context, spec LaunchSpec, ready func(ReadyRoom)) error
 
 type entry struct {
-	view    Reservation
-	creator string
-	request string
-	cancel  context.CancelFunc
-	expiry  *time.Timer
+	view      Reservation
+	creator   string
+	request   string
+	routePeer string
+	ctx       context.Context
+	cancel    context.CancelFunc
+	expiry    *time.Timer
 
 	// 竞赛托管房状态 (hostKind=service); 玩家房全部保持零值
 	hostKind    string
@@ -201,7 +203,7 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if prior := m.byRequest[req.RequestID]; prior != nil {
-		if prior.creator != req.CreatorID || prior.view.NativeServerUUID != req.NativeServerUUID ||
+		if prior.creator != req.CreatorID || prior.view.NativeServerUUID != req.NativeServerUUID || prior.routePeer != req.RoutePeer ||
 			(prior.view.Listed != nil) != (hostKind == HostKindPlayer && req.ManagedVisibility) {
 			return Reservation{}, ErrConflict
 		}
@@ -222,7 +224,7 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	item := &entry{view: Reservation{ID: rand.Text(), State: "starting", NativeServerUUID: req.NativeServerUUID}, creator: req.CreatorID,
-		request: req.RequestID, cancel: cancel}
+		request: req.RequestID, routePeer: req.RoutePeer, ctx: ctx, cancel: cancel}
 	seconds := lease
 	if hostKind == HostKindPlayer && req.ManagedVisibility {
 		item.view.Listed = new(bool)
@@ -323,6 +325,19 @@ func (m *Manager) Reservation(id string) (Reservation, error) {
 		return Reservation{}, ErrNotFound
 	}
 	return item.view, nil
+}
+
+// RoomRoute binds the route and its lifetime to the exact reservation and peer.
+func (m *Manager) RoomRoute(id, peer string, createdAt time.Time) (ReadyRoom, context.Context, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	item := m.entries[id]
+	if item == nil || peer == "" || item.routePeer != peer || item.hostKind == HostKindService ||
+		item.view.Room == nil || (item.view.State != "ready" && item.view.State != "active") ||
+		!item.view.Room.CreatedAt.Equal(createdAt) || item.ctx.Err() != nil {
+		return ReadyRoom{}, nil, ErrNotFound
+	}
+	return *item.view.Room, item.ctx, nil
 }
 
 // SetListed applies the creator's visibility choice to the exact active room.
