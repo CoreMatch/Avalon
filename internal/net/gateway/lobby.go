@@ -43,9 +43,18 @@ type lobbyWorkflow struct {
 	active   int32
 }
 
+func navigationEvent(event string) bool {
+	switch event {
+	case "open", "input", "unavailable", "goto":
+		return true
+	default:
+		return false
+	}
+}
+
 func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 	peer := g.forwardingPeer(r.RemoteAddr, r.TLS)
-	if peer == "" || !global.Config.CascadeLobby {
+	if peer == "" {
 		writeErr(w, http.StatusForbidden, CodeForbidden, "trusted lobby peer required")
 		return
 	}
@@ -56,8 +65,14 @@ func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, CodeInvalidRequest, "invalid lobby input")
 		return
 	}
+	if !global.Config.CascadeLobby && !navigationEvent(req.Event) {
+		writeErr(w, http.StatusForbidden, CodeForbidden, "navigation workflow unavailable in this room")
+		return
+	}
 	creator := global.Config.CascadeHostedCreatorID
-	if global.Config.CascadeHostedCompetition != nil || (req.Event == "publish") != (creator != "") {
+	restrictedHostedWorkflow := global.Config.CascadeLobby &&
+		(global.Config.CascadeHostedCompetition != nil || (req.Event == "publish") != (creator != ""))
+	if restrictedHostedWorkflow && !navigationEvent(req.Event) {
 		writeErr(w, http.StatusForbidden, CodeForbidden, "workflow unavailable in this room")
 		return
 	}
@@ -68,7 +83,8 @@ func (g *Gateway) handleLobbyStep(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	if peer != s.forwardingPeer || s.state != StateBound || !time.Now().Before(s.forwarded.ExpiresAt) ||
-		(s.forwarded.Method != "local" && s.forwarded.Method != "enhanced") {
+		(s.forwarded.Method != "local" && s.forwarded.Method != "enhanced") ||
+		((!global.Config.CascadeLobby || restrictedHostedWorkflow) && navigationEvent(req.Event) && s.admittedAtGeneration.IsZero()) {
 		s.mu.Unlock()
 		writeErr(w, http.StatusForbidden, CodeForbidden, "signed-in lobby session required")
 		return
@@ -134,6 +150,9 @@ func (s *lobbyWorkflow) step(req lobbyRequest, zh bool) (lobbyResponse, bool) {
 	var lines []string
 	switch req.Event {
 	case "open":
+		if strings.TrimSpace(req.Input) != "" {
+			return lobbyResponse{Action: "stay", Text: local("Usage: /rooms", "用法: /rooms")}, true
+		}
 		s.page = 0
 	case "unavailable":
 		lines = append(lines, local("That room is unavailable.", "该房间已不可用。"))

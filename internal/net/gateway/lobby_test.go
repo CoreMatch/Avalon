@@ -93,3 +93,51 @@ func TestHostedPublishRequiresCurrentAdmittedCreator(t *testing.T) {
 	send("host", "publish", "unrecognized argument", http.StatusOK, "stay")
 	send("host", "publish", "", http.StatusOK, "publish")
 }
+
+func TestAdmittedRoomAvalonOwnsNavigationWithoutHostedWorkflow(t *testing.T) {
+	prior := global.Config
+	t.Cleanup(func() { global.Config = prior })
+	global.Config = bean.NewCoreConfig()
+	global.Config.CascadeLobby = false
+	ips, err := ParseIPAllowList([]string{"127.0.0.0/8"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &Gateway{cfg: Config{TrustMode: TrustIP, TrustedIPs: ips}, registry: NewRegistry(time.Minute)}
+	s := g.registry.Register("session", nil)
+	t.Cleanup(s.close)
+	s.forwardingPeer = "127.0.0.1"
+	s.forwarded = forwardedState{Method: "local", ExpiresAt: time.Now().Add(time.Minute)}
+	if err := s.bind("player", "token"); err != nil {
+		t.Fatal(err)
+	}
+	send := func(event, input string, want int) lobbyResponse {
+		t.Helper()
+		payload, err := json.Marshal(lobbyRequest{Event: event, Input: input, Capacity: "unsupported"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/v1/sessions/session/lobby-step", bytes.NewReader(payload))
+		req.RemoteAddr = "127.0.0.1:1234"
+		response := httptest.NewRecorder()
+		g.controlRouter().ServeHTTP(response, req)
+		if response.Code != want {
+			t.Fatalf("%s before/after admission got status %d, want %d: %s", event, response.Code, want, response.Body.String())
+		}
+		var body lobbyResponse
+		if want == http.StatusOK && json.Unmarshal(response.Body.Bytes(), &body) != nil {
+			t.Fatal("invalid navigation response")
+		}
+		return body
+	}
+	send("goto", "A0412", http.StatusForbidden)
+	send("publish", "", http.StatusForbidden)
+	s.RecordAdmission(time.Now())
+	if body := send("goto", " A0412 ", http.StatusOK); body.Action != "join" || body.Code != "A0412" {
+		t.Fatalf("unexpected navigation action %+v", body)
+	}
+	if body := send("open", "unexpected", http.StatusOK); body.Action != "stay" || body.Text != "Usage: /rooms" {
+		t.Fatalf("unexpected malformed navigation result %+v", body)
+	}
+	send("publish", "", http.StatusForbidden)
+}

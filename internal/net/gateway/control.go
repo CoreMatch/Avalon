@@ -157,6 +157,7 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r != nil && g.forwardingPeer(r.RemoteAddr, r.TLS) != "" {
 		response["forwardedSession"] = "v1"
 		response["admissionStatus"] = "v1"
+		response["playerNavigation"] = "v1"
 		if g.cfg.HostedRooms != nil {
 			response["hostedIdentityBinding"] = "v1"
 			if g.cfg.TrustMode == TrustPinned {
