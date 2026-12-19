@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -265,6 +266,78 @@ func TestReservePlayerKeepsV110Shape(t *testing.T) {
 	}
 	if h.manager.Available() != 1 {
 		t.Fatalf("capacity double counted: available=%d", h.manager.Available())
+	}
+}
+
+func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
+	var generations atomic.Int64
+	manager := NewManager(1, func(ctx context.Context, spec LaunchSpec, ready func(ReadyRoom)) error {
+		ready(ReadyRoom{BackendID: spec.ID, RoomCode: "R17", CreatedAt: time.Unix(generations.Add(1), 0).UTC()})
+		<-ctx.Done()
+		return nil
+	})
+	t.Cleanup(manager.Stop)
+	type attempt struct {
+		request ReserveRequest
+		room    Reservation
+		err     error
+	}
+	ready := make(chan struct{})
+	results := make(chan attempt, 2)
+	for _, name := range []string{"first", "second"} {
+		go func() {
+			<-ready
+			request := ReserveRequest{CreatorID: name, RequestID: name, ManagedVisibility: true}
+			room, err := manager.Reserve(request)
+			results <- attempt{request, room, err}
+		}()
+	}
+	close(ready)
+	winner, loser := <-results, <-results
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	if winner.err != nil || !errors.Is(loser.err, ErrFull) || manager.Available() != 0 {
+		t.Fatalf("last slot had incorrect outcomes: winner=%v loser=%v free=%d", winner.err, loser.err, manager.Available())
+	}
+	wait := func(id, state string) Reservation {
+		t.Helper()
+		for until := time.Now().Add(2 * time.Second); time.Now().Before(until); {
+			room, err := manager.Reservation(id)
+			if err == nil && room.State == state {
+				return room
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("reservation %s did not become %s", id, state)
+		return Reservation{}
+	}
+	original := wait(winner.room.ID, "ready")
+	if _, err := manager.Activate(original.ID, winner.request.CreatorID); err != nil {
+		t.Fatal(err)
+	}
+	manager.Close(original.ID)
+	wait(original.ID, "closed")
+	replayed, err := manager.Reserve(winner.request)
+	if err != nil || replayed.ID != original.ID || replayed.State != "closed" {
+		t.Fatalf("replaying the closed reservation returned %+v, %v", replayed, err)
+	}
+	second, err := manager.Reserve(loser.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := wait(second.ID, "ready")
+	if original.Room.RoomCode != replacement.Room.RoomCode || original.Room.CreatedAt.Equal(replacement.Room.CreatedAt) {
+		t.Fatal("fixture must reuse the room number with a new generation")
+	}
+	if _, err := manager.Activate(replacement.ID, winner.request.CreatorID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("obsolete creator activated replacement: %v", err)
+	}
+	if _, err := manager.Activate(replacement.ID, loser.request.CreatorID); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetListed(replacement.ID, loser.request.CreatorID, original.Room.CreatedAt, true); !errors.Is(err, ErrConflict) {
+		t.Fatalf("obsolete generation published replacement: %v", err)
 	}
 }
 
