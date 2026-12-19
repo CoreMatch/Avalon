@@ -148,6 +148,9 @@ func publicationDelegated() bool {
 }
 
 func unavailableMessage() string {
+	if global.Config.StandaloneGyllir != nil {
+		return "Gyllir manages multiplayer discovery for this entry."
+	}
 	if publicationDelegated() {
 		return "Cascade manages multiplayer publication for this room."
 	}
@@ -155,7 +158,7 @@ func unavailableMessage() string {
 }
 
 func enabled() bool {
-	return global.Config.UplistEnable && !publicationDelegated()
+	return global.Config.StandaloneGyllir == nil && global.Config.UplistEnable && !publicationDelegated()
 }
 
 // RegisterCommands 对应上游 registerCoreCommands(handler):
@@ -536,6 +539,9 @@ func (u *UpList) buildAddData() (addData0 string, serverID string) {
 
 // update 对应上游 update(): 替换 updateData 占位符并推送两个列表服务器
 func (u *UpList) update() {
+	if global.Config.StandaloneGyllir != nil {
+		return
+	}
 	if publicationDelegated() {
 		u.remove(func(string) {})
 		return
@@ -567,6 +573,10 @@ func (u *UpList) update() {
 
 // remove 对应上游 remove(log)
 func (u *UpList) remove(print func(string)) {
+	if global.Config.StandaloneGyllir != nil {
+		print(unavailableMessage())
+		return
+	}
 	u.mu.Lock()
 	if !u.upServerList {
 		u.mu.Unlock()

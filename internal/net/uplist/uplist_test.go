@@ -17,6 +17,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/net"
 	"github.com/CoreMatch/Avalon/internal/net/core"
 	netpacket "github.com/CoreMatch/Avalon/internal/net/core/server/netpacket"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/util/file/load"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 )
@@ -851,5 +852,22 @@ func TestDelegatedRoomSuppressesAvalonSelfRegistration(t *testing.T) {
 	global.Config.CascadeRoomExternalAccess = "disabled"
 	if !enabled() {
 		t.Fatal("room override did not restore Avalon self-registration")
+	}
+}
+
+func TestStandaloneGyllirSuppressesOfficialPublication(t *testing.T) {
+	u, bootstrapHTTP, listHTTP := setup(t)
+	global.Config.StandaloneGyllir = &standalonegyllir.Config{}
+	global.Config.UplistEnable = true
+	global.Config.AutoUpList = true
+	if enabled() {
+		t.Fatal("Gyllir entry allowed native list registration")
+	}
+	u.add(func(string) {}, "")
+	u.upServerList = true
+	u.update()
+	u.remove(func(string) {})
+	if len(bootstrapHTTP.recorded()) != 0 || len(listHTTP.recorded()) != 0 {
+		t.Fatal("Gyllir entry contacted the official publication adapter")
 	}
 }
