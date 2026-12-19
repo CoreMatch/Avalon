@@ -98,6 +98,7 @@ type ReserveRequest struct {
 	ManagedVisibility bool
 	CreatorID         string
 	RequestID         string
+	NativeServerUUID  string
 	HostKind          string
 	Competition       *bean.HostedCompetition
 }

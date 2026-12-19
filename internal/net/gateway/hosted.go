@@ -35,6 +35,7 @@ func (g *Gateway) handleHostedCreate(w http.ResponseWriter, r *http.Request) {
 		CreatorID         string                  `json:"creatorId"`
 		ManagedVisibility bool                    `json:"managedVisibility"`
 		RequestID         string                  `json:"requestId"`
+		NativeServerUUID  string                  `json:"nativeServerUUID"`
 		HostKind          string                  `json:"hostKind"`
 		Competition       *bean.HostedCompetition `json:"competition"`
 	}
@@ -45,6 +46,7 @@ func (g *Gateway) handleHostedCreate(w http.ResponseWriter, r *http.Request) {
 		CreatorID:         req.CreatorID,
 		ManagedVisibility: req.ManagedVisibility,
 		RequestID:         req.RequestID,
+		NativeServerUUID:  req.NativeServerUUID,
 		HostKind:          req.HostKind,
 		Competition:       req.Competition,
 	})

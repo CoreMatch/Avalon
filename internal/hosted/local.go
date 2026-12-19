@@ -110,13 +110,16 @@ func (cfg LocalConfig) prepare(dir string, spec LaunchSpec) error {
 	if err := os.CopyFS(filepath.Join(data, "gameData"), os.DirFS(cfg.GameData)); err != nil {
 		return err
 	}
-	// Stock clients derive their player ID from the advertised native server UUID.
-	// Keep that ID across the lobby's signed-in handoff without sharing mutable settings.
+	// Preserve the entry's native identity namespace across the hosted handoff.
 	settings, err := plugindata.Open(&file.FileUtils{Path: filepath.Join(data, "Settings.bin")})
 	if err != nil {
 		return err
 	}
-	settings.SetString("serverConnectUuid", cfg.ServerConnectUUID)
+	entryUUID := spec.NativeServerUUID
+	if entryUUID == "" {
+		entryUUID = cfg.ServerConnectUUID
+	}
+	settings.SetString("serverConnectUuid", entryUUID)
 	if err := settings.Save(); err != nil {
 		return err
 	}

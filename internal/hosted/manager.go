@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -33,10 +34,11 @@ type ReadyRoom struct {
 // Competition reservations carry their fixture state. Player reservations
 // carry the manager's listing visibility.
 type Reservation struct {
-	ID     string     `json:"id"`
-	State  string     `json:"state"`
-	Room   *ReadyRoom `json:"room,omitempty"`
-	Listed *bool      `json:"listed,omitempty"`
+	ID               string     `json:"id"`
+	State            string     `json:"state"`
+	Room             *ReadyRoom `json:"room,omitempty"`
+	Listed           *bool      `json:"listed,omitempty"`
+	NativeServerUUID string     `json:"nativeServerUUID,omitempty"`
 
 	CreatorID    string           `json:"creatorId,omitempty"`
 	HostKind     string           `json:"hostKind,omitempty"`
@@ -53,12 +55,13 @@ type Reservation struct {
 // 并把 OutboxDir 作为持久 deliver 档 WAL 目录注入子进程 (契约要求竞赛队列
 // 位于比托管房更长寿的 Avalon 侧, 不能随临时房间目录一起被回收).
 type LaunchSpec struct {
-	ID          string
-	CreatorID   string
-	HostKind    string
-	Generation  string
-	Competition *bean.HostedCompetition
-	OutboxDir   string
+	ID               string
+	CreatorID        string
+	HostKind         string
+	Generation       string
+	NativeServerUUID string
+	Competition      *bean.HostedCompetition
+	OutboxDir        string
 }
 
 type Launch func(ctx context.Context, spec LaunchSpec, ready func(ReadyRoom)) error
@@ -192,10 +195,14 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 	if !validID(req.CreatorID) || !validID(req.RequestID) {
 		return Reservation{}, ErrInvalid
 	}
+	if req.NativeServerUUID != "" && (hostKind != HostKindPlayer || !nativeServerUUID.MatchString(req.NativeServerUUID)) {
+		return Reservation{}, ErrInvalid
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if prior := m.byRequest[req.RequestID]; prior != nil {
-		if prior.creator != req.CreatorID || (prior.view.Listed != nil) != (hostKind == HostKindPlayer && req.ManagedVisibility) {
+		if prior.creator != req.CreatorID || prior.view.NativeServerUUID != req.NativeServerUUID ||
+			(prior.view.Listed != nil) != (hostKind == HostKindPlayer && req.ManagedVisibility) {
 			return Reservation{}, ErrConflict
 		}
 		return prior.view, nil
@@ -214,7 +221,7 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 		lease = DefaultLeaseSeconds
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	item := &entry{view: Reservation{ID: rand.Text(), State: "starting"}, creator: req.CreatorID,
+	item := &entry{view: Reservation{ID: rand.Text(), State: "starting", NativeServerUUID: req.NativeServerUUID}, creator: req.CreatorID,
 		request: req.RequestID, cancel: cancel}
 	seconds := lease
 	if hostKind == HostKindPlayer && req.ManagedVisibility {
@@ -261,10 +268,13 @@ func (m *Manager) Reserve(req ReserveRequest) (Reservation, error) {
 		}
 	})
 	spec := LaunchSpec{ID: item.view.ID, CreatorID: req.CreatorID, HostKind: hostKind,
-		Generation: item.generation, Competition: item.competition, OutboxDir: m.outboxDirFor(item.view.ID)}
+		Generation: item.generation, NativeServerUUID: req.NativeServerUUID,
+		Competition: item.competition, OutboxDir: m.outboxDirFor(item.view.ID)}
 	m.running.Go(func() { m.run(ctx, item, spec) })
 	return item.view, nil
 }
+
+var nativeServerUUID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 func validID(value string) bool {
 	return value != "" && len(value) <= 128 && !strings.ContainsAny(value, " \t\r\n")

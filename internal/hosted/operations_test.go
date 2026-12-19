@@ -287,7 +287,7 @@ func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
 	for _, name := range []string{"first", "second"} {
 		go func() {
 			<-ready
-			request := ReserveRequest{CreatorID: name, RequestID: name, ManagedVisibility: true}
+			request := ReserveRequest{CreatorID: name, RequestID: name, ManagedVisibility: true, NativeServerUUID: "source-lobby-uuid"}
 			room, err := manager.Reserve(request)
 			results <- attempt{request, room, err}
 		}()
@@ -319,8 +319,13 @@ func TestPlayerReservationsRaceLastSlotAndFenceRecreatedRoom(t *testing.T) {
 	manager.Close(original.ID)
 	wait(original.ID, "closed")
 	replayed, err := manager.Reserve(winner.request)
-	if err != nil || replayed.ID != original.ID || replayed.State != "closed" {
+	if err != nil || replayed.ID != original.ID || replayed.State != "closed" || replayed.NativeServerUUID != winner.request.NativeServerUUID {
 		t.Fatalf("replaying the closed reservation returned %+v, %v", replayed, err)
+	}
+	changed := winner.request
+	changed.NativeServerUUID = "different-lobby-uuid"
+	if _, err := manager.Reserve(changed); !errors.Is(err, ErrConflict) {
+		t.Fatalf("reservation replay changed native identity: %v", err)
 	}
 	second, err := manager.Reserve(loser.request)
 	if err != nil {

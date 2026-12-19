@@ -26,9 +26,9 @@ func TestPrepareIsolatesHostedHelperData(t *testing.T) {
 		ServerConnectUUID: "lobby-connect-uuid",
 	}
 
-	for _, id := range []string{"first", "second"} {
+	for id, entryUUID := range map[string]string{"first": "", "second": "other-entry-uuid"} {
 		dir := t.TempDir()
-		if err := cfg.prepare(dir, LaunchSpec{ID: id, CreatorID: "creator"}); err != nil {
+		if err := cfg.prepare(dir, LaunchSpec{ID: id, CreatorID: "creator", NativeServerUUID: entryUUID}); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, "data", "Config.json"))
@@ -47,8 +47,12 @@ func TestPrepareIsolatesHostedHelperData(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if uuid := settings.GetString("serverConnectUuid", func() string { return "" }); uuid != cfg.ServerConnectUUID || settings.Size() != 1 {
-			t.Fatalf("room %s did not inherit just the lobby's native UUID", id)
+		wantUUID := entryUUID
+		if wantUUID == "" {
+			wantUUID = cfg.ServerConnectUUID
+		}
+		if uuid := settings.GetString("serverConnectUuid", func() string { return "" }); uuid != wantUUID || settings.Size() != 1 {
+			t.Fatalf("room %s UUID = %q, want only %q in settings", id, uuid, wantUUID)
 		}
 	}
 }
