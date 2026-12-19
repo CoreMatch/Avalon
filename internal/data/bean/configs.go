@@ -220,6 +220,11 @@ func NewCoreConfig() CoreConfig {
 	}
 }
 
+// BootsIntoLobby makes direct online entries ready for players before the first match.
+func (c CoreConfig) BootsIntoLobby() bool {
+	return c.CascadeLobby || c.StandaloneGyllir != nil || c.StandaloneAccounts != nil
+}
+
 // ClientStartAllowed 客户端开局 (/start, 含经同一命令入口的自动开局倒计时)
 // 是否被允许 (解耦, 作者拍板, 2026-11-11, DECISIONS D-26).
 //

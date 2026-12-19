@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/CoreMatch/Avalon/internal/data/bean"
 	"github.com/CoreMatch/Avalon/internal/data/global"
+	"github.com/CoreMatch/Avalon/internal/standalonegyllir"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 )
 
@@ -206,6 +208,27 @@ func TestStartGameAtBootLobbyMode(t *testing.T) {
 	}
 	if s.IsStartGame || s.StartTime != 0 || s.EndTime != 0 {
 		t.Fatal("大厅开机不应进入开局状态")
+	}
+}
+
+func TestStandaloneEntriesBootIntoLobby(t *testing.T) {
+	previous := global.Config
+	t.Cleanup(func() { global.Config = previous })
+	for name, cfg := range map[string]bean.CoreConfig{
+		"native accounts": {StandaloneAccounts: &bean.StandaloneAccountConfig{}},
+		"Gyllir":          {StandaloneGyllir: &standalonegyllir.Config{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			global.Config = cfg
+			sim := &fakeSim{}
+			session := NewGameSession("standalone", sim)
+			if err := session.StartGameAtBoot(); err != nil {
+				t.Fatal(err)
+			}
+			if !sim.started || !sim.cfg.Lobby || session.Snapshot().IsStartGame {
+				t.Fatal("standalone entry must wait for players without starting a match")
+			}
+		})
 	}
 }
 

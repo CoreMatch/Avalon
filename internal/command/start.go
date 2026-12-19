@@ -108,7 +108,7 @@ func registerStartGame(h *cmd.Handler, d *Deps) {
 		// Go 版 StartGame 可能返回 ErrNotImplemented, 失败时把标志复位,
 		// 否则服务器会永久卡在"已启动"状态, 连重试的机会都没有.
 		//
-		// 开机路径 (StartGameAtBoot): 大厅模式 (CascadeLobby) 下只建房不开局;
+		// 开机路径 (StartGameAtBoot): 大厅模式和独立联机入口只建房不开局;
 		// 客户端 /start 走命令层的对局开局, 不经这里 (DECISIONS D-26).
 		if err := d.Session.StartGameAtBoot(); err != nil {
 			global.StartServer = false

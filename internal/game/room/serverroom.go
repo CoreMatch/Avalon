@@ -295,7 +295,7 @@ func (r *ServerRoom) StartGame() error { return r.startGame(false) }
 
 // StartGameAtBoot 开机开局: 启动命令 (defStartCommand) 的入口.
 //
-// 大厅模式 (CascadeLobby) 下只建房: GameSession 只 room.create 不 room.start,
+// 大厅模式和独立联机入口只建房: GameSession 只 room.create 不 room.start,
 // 房间侧也没有开局动作 (不暂停队伍任务、不起对局检查线程), 保持大厅常驻;
 // 非大厅模式等价于 StartGame.
 func (r *ServerRoom) StartGameAtBoot() error { return r.startGame(true) }
@@ -306,7 +306,7 @@ func (r *ServerRoom) startGame(atBoot bool) error {
 			return err
 		}
 		// 大厅开机: 只建房不开局, 无房间侧开局动作, 保持大厅常驻.
-		if global.Config.CascadeLobby {
+		if global.Config.BootsIntoLobby() {
 			return nil
 		}
 	} else {
