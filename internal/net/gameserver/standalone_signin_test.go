@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CoreMatch/Avalon/internal/data/bean"
 	"github.com/CoreMatch/Avalon/internal/data/global"
 	gameio "github.com/CoreMatch/Avalon/internal/io"
 	"github.com/CoreMatch/Avalon/internal/io/packettype"
@@ -56,6 +57,8 @@ func TestStandaloneNativeSignInOwnsPromptAndChatGate(t *testing.T) {
 	t.Cleanup(func() { standalonesignin.SetDefault(old) })
 	globalConfig := global.Config
 	global.Config.CascadeEnable = false
+	global.Config.CommandCutover = false
+	global.Config.StandaloneAccounts = &bean.StandaloneAccountConfig{}
 	t.Cleanup(func() { global.Config = globalConfig })
 	helper := &mockHelper{}
 	g, wire := newTestServer(t, helper)
@@ -109,16 +112,18 @@ func TestStandaloneNativeSignInOwnsPromptAndChatGate(t *testing.T) {
 	active.Store(false)
 	g.directAccount.checkAfter = time.Time{}
 	chat("revoked")
-	count := 0
 	for _, p := range helper.packets {
 		if p.ptype == int(packettype.CHAT_RECEIVE) {
+			t.Fatal("standalone chat reached the engine")
+		}
+	}
+	count := 0
+	for _, packet := range wire.snapshot() {
+		if packet.Type.TypeInt() == int(packettype.CHAT) && strings.Contains(string(packet.Bytes), "allowed") {
 			count++
-			if !strings.Contains(string(p.bytes), "allowed") {
-				t.Fatalf("unauthorized chat reached engine")
-			}
 		}
 	}
 	if count != 1 {
-		t.Fatalf("engine received %d chat packets", count)
+		t.Fatalf("client received %d authorized chat packets", count)
 	}
 }

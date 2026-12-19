@@ -220,9 +220,14 @@ func NewCoreConfig() CoreConfig {
 	}
 }
 
+// StandaloneOnline reports whether Avalon runs its own online entry.
+func (c CoreConfig) StandaloneOnline() bool {
+	return c.StandaloneGyllir != nil || c.StandaloneAccounts != nil
+}
+
 // BootsIntoLobby makes direct online entries ready for players before the first match.
 func (c CoreConfig) BootsIntoLobby() bool {
-	return c.CascadeLobby || c.StandaloneGyllir != nil || c.StandaloneAccounts != nil
+	return c.CascadeLobby || c.StandaloneOnline()
 }
 
 // ClientStartAllowed 客户端开局 (/start, 含经同一命令入口的自动开局倒计时)

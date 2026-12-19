@@ -550,7 +550,7 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 			return
 		}
 		g.room.EventManage.Fire(&event.PlayerChatEvent{Player: pl, Message: messageOut})
-		if global.Config.CommandCutover {
+		if global.Config.CommandCutover || global.Config.StandaloneOnline() {
 			p.Status = control.STOPPED
 			g.broadcastRoomChat(pl, messageOut)
 		}
