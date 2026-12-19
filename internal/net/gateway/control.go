@@ -163,17 +163,20 @@ func (g *Gateway) handleHealth(w http.ResponseWriter, r *http.Request) {
 			response["lobbyWorkflow"] = "v1"
 		}
 	}
-	if catalog := g.playerCommandCatalog(); catalog != "" {
-		response["playerCommandCatalog"] = catalog
+	if g.cfg.CommandCutover {
+		response["playerCommandCatalog"] = previousPlayerCatalog
+		response["playerCommandCatalogs"] = []string{cmd.PlayerCatalogDigest, previousPlayerCatalog}
 	}
 	writeJSON(w, http.StatusOK, response)
 }
 
-func (g *Gateway) playerCommandCatalog() string {
+const previousPlayerCatalog = "456baf3198dc32b417c770903793867c55c1e63889e71c04b4368408a174833e"
+
+func (g *Gateway) acceptsPlayerCommandCatalog(catalog string) bool {
 	if g.cfg.CommandCutover {
-		return cmd.PlayerCatalogDigest
+		return catalog == cmd.PlayerCatalogDigest || catalog == previousPlayerCatalog
 	}
-	return ""
+	return catalog == ""
 }
 
 func (g *Gateway) handleRooms(w http.ResponseWriter, _ *http.Request) {
@@ -221,7 +224,7 @@ func (g *Gateway) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.PlayerCommandCatalog != g.playerCommandCatalog() {
+	if !g.acceptsPlayerCommandCatalog(req.PlayerCommandCatalog) {
 		writeErr(w, http.StatusBadRequest, CodeSessionIdentityInvalid, "incompatible player command catalog")
 		return
 	}

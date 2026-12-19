@@ -9,7 +9,7 @@ import (
 )
 
 // PlayerCatalogDigest is verified against MC-Contract's player command catalog in CI.
-const PlayerCatalogDigest = "456baf3198dc32b417c770903793867c55c1e63889e71c04b4368408a174833e"
+const PlayerCatalogDigest = "b6714048b9c8cc6dbb700a867ad8f5b4586a5b1d8f89a63be4f06a8dceb3864a"
 
 // ResponseType 命令状态
 type ResponseType int

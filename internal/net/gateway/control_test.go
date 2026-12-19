@@ -567,6 +567,7 @@ func TestCommandCutoverRequiresMatchingCatalogOnIdentityBind(t *testing.T) {
 	}{
 		{"", http.StatusBadRequest},
 		{"different", http.StatusBadRequest},
+		{previousPlayerCatalog, http.StatusNoContent},
 		{cmd.PlayerCatalogDigest, http.StatusNoContent},
 	} {
 		body, err := json.Marshal(identityRequest{Token: token, PlayerCommandCatalog: attempt.digest})
