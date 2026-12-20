@@ -1,43 +1,11 @@
 {
   "id": "avalon",
   "name": "Avalon",
-  "version": "1.0.0",
-  "updated": "2026-12-02",
-  "canonicalPath": "/home/lnb/Desktop/HA/rw/Avalon/brand/",
+  "version": "2.0.0",
+  "updated": "2026-12-20",
+  "canonicalPath": "rw/Avalon/brand/",
   "canvas": 1000,
-  "grid": 20,
-  "liveArea": 800,
-  "keyline": "square",
-  "stroke": 80,
-  "cornerRadius": 0,
-  "symbol": {
-    "height": 720,
-    "width": 720
-  },
-  "wordmark": {
-    "capHeight": 320,
-    "tracking": 2.0,
-    "outlined": true,
-    "font": "Noto Sans SemiBold",
-    "fontLicense": "SIL Open Font License 1.1"
-  },
-  "ratio": {
-    "symbolToCap": 2.25,
-    "gap": 0.5
-  },
-  "stackedGap": 0.4,
-  "clearSpace": {
-    "unit": "capHeight",
-    "value": 1.0,
-    "minPx": 4
-  },
-  "minSize": {
-    "horizontal": 160,
-    "horizontalSmall": 96,
-    "stacked": 64,
-    "symbol": 24,
-    "favicon": 16
-  },
+  "grid": 10,
   "colors": {
     "primary": "#0F766E",
     "ink": "#14181F",
@@ -49,651 +17,755 @@
     "mono-black",
     "reverse-white"
   ],
-  "backgroundRestrictions": {
-    "primary-color-symbol": [
-      "#FFFFFF",
-      "#F5F5F5",
-      "#000000",
-      "#111111",
-      "#0A0C10"
-    ],
-    "primary-color-lockup": [
-      "#FFFFFF",
-      "#F5F5F5"
-    ],
-    "mono-black": [
-      "#FFFFFF",
-      "#F5F5F5",
-      "#808080"
-    ],
-    "reverse-white-lockup": [
-      "#000000",
-      "#111111",
-      "#0A0C10"
-    ],
-    "reverse-white-symbol": [
-      "#000000",
-      "#111111",
-      "#808080",
-      "#0A0C10"
-    ],
-    "midGray": "primary-color fails 3:1 on #808080; do not use it on 50% gray"
+  "symbol": {
+    "source": "source/symbol.svg"
   },
-  "files": [
-    {
-      "path": "master/avalon-symbol-master.svg",
-      "type": "svg",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "990b95d8640a432fca6541cc94b12c9d6185b409e5cbb3891b555425ac923223"
-    },
-    {
-      "path": "master/avalon-horizontal-master.svg",
-      "type": "svg",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "1f3c9e01ecf7969391c3bc1a804e4a2cd54add1a0ff7adc1e72d46e6757f0307"
-    },
-    {
-      "path": "master/avalon-stacked-master.svg",
-      "type": "svg",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "a18616c9e416e2707eac934b400ec96d2bc8241f34ef5d3f4a4c2e8a93c7eb30"
-    },
-    {
-      "path": "svg/avalon-symbol-primary-color.svg",
-      "type": "svg",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "990b95d8640a432fca6541cc94b12c9d6185b409e5cbb3891b555425ac923223"
-    },
-    {
-      "path": "svg/avalon-horizontal-primary-color.svg",
-      "type": "svg",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "1f3c9e01ecf7969391c3bc1a804e4a2cd54add1a0ff7adc1e72d46e6757f0307"
-    },
-    {
-      "path": "svg/avalon-stacked-primary-color.svg",
-      "type": "svg",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "a18616c9e416e2707eac934b400ec96d2bc8241f34ef5d3f4a4c2e8a93c7eb30"
-    },
-    {
-      "path": "svg/avalon-symbol-mono-black.svg",
-      "type": "svg",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "9f7ebfe13112ab9322fc806ebdd0d8e0db9db03f8450e1c5eda2be54bb876a8a"
-    },
-    {
-      "path": "svg/avalon-horizontal-mono-black.svg",
-      "type": "svg",
-      "lockup": "horizontal",
-      "variant": "mono-black",
-      "sha256": "a8f774c61c8b5dc7eb778546f7edf48f606637646a3b134611c18945b64d6a14"
-    },
-    {
-      "path": "svg/avalon-stacked-mono-black.svg",
-      "type": "svg",
-      "lockup": "stacked",
-      "variant": "mono-black",
-      "sha256": "6d9c0487fcb4731a8e71fc35e60a48fe484f310a231c7a2606af9dd0f9373689"
-    },
-    {
-      "path": "svg/avalon-symbol-reverse-white.svg",
-      "type": "svg",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "f8134b102a86c86f83ced03c88be31015e0ff722a31776349c9c4ef6f24cb69b"
-    },
-    {
-      "path": "svg/avalon-horizontal-reverse-white.svg",
-      "type": "svg",
-      "lockup": "horizontal",
-      "variant": "reverse-white",
-      "sha256": "d551bf2de47e6f6eba409b7edd776ec37f06ae8cdef97aa12fbd4a26ed81e0fe"
-    },
-    {
-      "path": "svg/avalon-stacked-reverse-white.svg",
-      "type": "svg",
-      "lockup": "stacked",
-      "variant": "reverse-white",
-      "sha256": "e10ebe0e172d8b2ae3fabf59f4e3585e8c6c577beeb1b2a6423b0aba3dc7740e"
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-16.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "c6873b57f459f50ce17c1864b6e92ef3726787343ed54e09feef8af3cfd29821",
-      "size": 16
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-24.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "27e8ce3805f81b7445f544187d13a0ee47df13f7798c4559c587b6d0cd9a00f1",
-      "size": 24
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-32.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "ed133b9aaa89787bbd1865bb8d43dca56a6c3b726b1be568a2a7974b883046c1",
-      "size": 32
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-48.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "c64cffa5b2f59c3a0c088a15ffbcd9bff5423413ab5bbab6b292e252452280fd",
-      "size": 48
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-64.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "7583790da83b586c604bb8d0738f0eca0ad3cabf0b058cb2e33b8abec159bb91",
-      "size": 64
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-128.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "f2ed3edd34ef3b326c824d6e280132fa0d54fe1ef002e0c26e37c105bfc134a2",
-      "size": 128
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-256.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "f68e496e613affc1d8a011d3ccbdf8ee738b139d5404979d25d1eb9d02f8e8df",
-      "size": 256
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-512.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "54b9e5b47a9cc122178ff278e8698ab60c35cda39acb871f486d3e2f950cce71",
-      "size": 512
-    },
-    {
-      "path": "png/avalon-symbol-primary-color-1024.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "110a79229d96fd5319d383edd744d42ce4dd5d0de83c984682687233893873a4",
-      "size": 1024
-    },
-    {
-      "path": "png/avalon-horizontal-primary-color-96.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "8373b6d9ea6f16c1ecd659c30e93245b135e6cc197dc23919180ea345698eb15",
-      "size": 96
-    },
-    {
-      "path": "png/avalon-horizontal-primary-color-160.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "cdb205573902d0e65bcdffdf991a8eb6a938f634888a467bc2f73973417af30e",
-      "size": 160
-    },
-    {
-      "path": "png/avalon-horizontal-primary-color-320.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "3e72ba2e850dcb8d735b6dc61eb1538426ca0e7d87f6ce5a535152c50ef9ca47",
-      "size": 320
-    },
-    {
-      "path": "png/avalon-horizontal-primary-color-640.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "472a91c4c1ba086ec0662b2ceb5a2b5bf9473ba5b35c991abe8e7b6132485df6",
-      "size": 640
-    },
-    {
-      "path": "png/avalon-horizontal-primary-color-1280.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "4de7a7b38d89e2ee17f5aaaab57d29f32eb14b94061ff024c0ff940f370383ca",
-      "size": 1280
-    },
-    {
-      "path": "png/avalon-stacked-primary-color-64.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "03720941cdb982ab6f0288338f0d073b25edea4170725176f56c262a2665aee8",
-      "size": 64
-    },
-    {
-      "path": "png/avalon-stacked-primary-color-96.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "a812529cafcc447b634dc8e89bfb65307fdf3264745b9a678cbc3611af64a4e7",
-      "size": 96
-    },
-    {
-      "path": "png/avalon-stacked-primary-color-192.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "3e760a564659fac8840a410bf1da0f010653c1a60391a1f0863740418205c83f",
-      "size": 192
-    },
-    {
-      "path": "png/avalon-stacked-primary-color-384.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "a5c9eafabc1ca5567fc305c9ca2e2fbc3f73a9c677ee17626ca2f6de565a0e13",
-      "size": 384
-    },
-    {
-      "path": "png/avalon-stacked-primary-color-768.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "primary-color",
-      "sha256": "7ab809e137d082c16fb130a94184e8874d1460dd287089e3e48844a2d3ea4bd8",
-      "size": 768
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-16.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "9e7bda147ecb0f2ddc9e6152b839a04206971f2293a8576a54972c8c04177044",
-      "size": 16
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-24.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "9498815ba666a4db22c103628d2c10153aaf3a9b0beea61cd417e910a7a7e219",
-      "size": 24
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-32.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "6a168bf8d4d125ce09b34cee9f19a4a4e31ea6b05406773e53dbb15ea479550f",
-      "size": 32
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-48.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "74080d9485b64de1ba502847a81f786bff91e085420b5f1b02307099da37fc52",
-      "size": 48
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-64.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "66b687fe7036cf95209b2ec1c52c8dcfc0cc858795454d0d02770c592f4a3bc5",
-      "size": 64
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-128.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "ed2d42d6ea7069267325983eee9d143908046cc986d8082521bc75136bbb62b3",
-      "size": 128
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-256.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "829a3a956f9673e04d920453e1a9dbb07be9878769ef9c53d4c3a80c939bcf08",
-      "size": 256
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-512.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "8018ccb76cf69b4519f1f8f554237747fc9017e8f89fd881c461b507da03c2ff",
-      "size": 512
-    },
-    {
-      "path": "png/avalon-symbol-mono-black-1024.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "mono-black",
-      "sha256": "3aa554a105e52cddabae0fa00043f438000f743f43a117d9b60a2ea0c4dc1603",
-      "size": 1024
-    },
-    {
-      "path": "png/avalon-horizontal-mono-black-96.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "mono-black",
-      "sha256": "813537f195407bfe4cee35c0976219803bc7b6650d44dd104ec063527c04e86f",
-      "size": 96
-    },
-    {
-      "path": "png/avalon-horizontal-mono-black-160.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "mono-black",
-      "sha256": "3c9f094c59585d15d440aba3121f5bdf7695c3d108b889542176bc6524393910",
-      "size": 160
-    },
-    {
-      "path": "png/avalon-horizontal-mono-black-320.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "mono-black",
-      "sha256": "eb22b965ba46715450b36d02123ca9329feacf2047738a448cfdd55e8376d411",
-      "size": 320
-    },
-    {
-      "path": "png/avalon-horizontal-mono-black-640.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "mono-black",
-      "sha256": "4c4320ce561fd48f4c23e2ad45601f5898f2acb9c5017b57a486adf2060868d1",
-      "size": 640
-    },
-    {
-      "path": "png/avalon-horizontal-mono-black-1280.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "mono-black",
-      "sha256": "ece612d605e5586e795ef20e0f7001c9a78da46aac4005ae7a7f2489440be619",
-      "size": 1280
-    },
-    {
-      "path": "png/avalon-stacked-mono-black-64.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "mono-black",
-      "sha256": "21977c615099ca72c7e552f2723942afe4fbf0c9b3411a7cf5a3cb4ea86575a6",
-      "size": 64
-    },
-    {
-      "path": "png/avalon-stacked-mono-black-96.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "mono-black",
-      "sha256": "d5e2bc89864cf731521403d3a7c28b9b23eba248d722393b21785f2c51ec10fa",
-      "size": 96
-    },
-    {
-      "path": "png/avalon-stacked-mono-black-192.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "mono-black",
-      "sha256": "82a8e362ce8c99a03cbb54dd117347750037282187666c1036f5626f8bec6715",
-      "size": 192
-    },
-    {
-      "path": "png/avalon-stacked-mono-black-384.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "mono-black",
-      "sha256": "e28d50ac86384ff6fcbe15a37679bcc501d34df44ac0ba11a900e711cad9755b",
-      "size": 384
-    },
-    {
-      "path": "png/avalon-stacked-mono-black-768.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "mono-black",
-      "sha256": "c8d2f605b8b7529e905c6c93de0e7dee5d0e2f1104d9daf91ff488afb51ace1f",
-      "size": 768
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-16.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "feefb48991ea431a97782c5928cb0939d05ab10eb705a65a455c1fcfe02d93b2",
-      "size": 16
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-24.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "80cfadf22b586a2a960b1b22887195f9f64af6cafb2eba39bdbe9cbc8a640895",
-      "size": 24
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-32.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "96f60accba696fc43cdb496bd281b86e1d67de4e04dd670480b443726ce6813f",
-      "size": 32
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-48.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "430768608f18610159da2da60e5067c30ae0aa4950503411df9eb1823927945b",
-      "size": 48
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-64.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "7cc68b4739fc6ee829914af873dbdc75f18f90b2c083d2303ea1485b406080fc",
-      "size": 64
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-128.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "bc1b7b1074965847ed8a19a4882d327cee9439f16816858b5bb78c753e192fc9",
-      "size": 128
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-256.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "0f2017573114297f0ee1526eafb1ca99044f5ac784df267fb7b4688e60af2c7a",
-      "size": 256
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-512.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "56fdfd93d08937c150522cb3ef01a2301effbe1659bebba19ffcd68e729b1c92",
-      "size": 512
-    },
-    {
-      "path": "png/avalon-symbol-reverse-white-1024.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "bdb42a93d76f1f248f8b3146fffbaf81671b5dff360a487f5b8a1c18a84ab305",
-      "size": 1024
-    },
-    {
-      "path": "png/avalon-horizontal-reverse-white-96.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "reverse-white",
-      "sha256": "6500c623135f02679b3550eaf3eae93160f5ef1b87a6ca38dbc3890cd1f81596",
-      "size": 96
-    },
-    {
-      "path": "png/avalon-horizontal-reverse-white-160.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "reverse-white",
-      "sha256": "d9e1bd0ce8097dbf93fe965beb0c56fc705ca104a31c21e54624db623ef7d02c",
-      "size": 160
-    },
-    {
-      "path": "png/avalon-horizontal-reverse-white-320.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "reverse-white",
-      "sha256": "e2460d81edefb6dbed4c043e707923716b3d28390b1b15fd0861e5f11b91d04a",
-      "size": 320
-    },
-    {
-      "path": "png/avalon-horizontal-reverse-white-640.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "reverse-white",
-      "sha256": "936db011ade36d48a999853e1a67890f4dcfb6630e04362fa0515c0e1168cf7f",
-      "size": 640
-    },
-    {
-      "path": "png/avalon-horizontal-reverse-white-1280.png",
-      "type": "png",
-      "lockup": "horizontal",
-      "variant": "reverse-white",
-      "sha256": "8f8c81a8ece31c8991a849762b3366f8086f2a6c7ef5378e7f11cdfa316a48dd",
-      "size": 1280
-    },
-    {
-      "path": "png/avalon-stacked-reverse-white-64.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "reverse-white",
-      "sha256": "dfbd9f8fe7bd9718e3a3d5752d7922738f308a4f10e6148286ebe884644a67ce",
-      "size": 64
-    },
-    {
-      "path": "png/avalon-stacked-reverse-white-96.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "reverse-white",
-      "sha256": "57bb6685ec4f0ea8bae4ccdcf547f6046996fd6742d9eb57903fad42bb5cd7e8",
-      "size": 96
-    },
-    {
-      "path": "png/avalon-stacked-reverse-white-192.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "reverse-white",
-      "sha256": "78b23913537bae48608e13b5faca2d3a5f7d21e3c2bb5c59d9dfc456413bb14d",
-      "size": 192
-    },
-    {
-      "path": "png/avalon-stacked-reverse-white-384.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "reverse-white",
-      "sha256": "23f3642dd86c38f145a5b59ba63e8b60f0792de498c74fa693f636f5c40128ff",
-      "size": 384
-    },
-    {
-      "path": "png/avalon-stacked-reverse-white-768.png",
-      "type": "png",
-      "lockup": "stacked",
-      "variant": "reverse-white",
-      "sha256": "8be12818721866db4b02d1d53a5c9aade4f13ea87a9f34c23ba2237673beb6c7",
-      "size": 768
-    },
-    {
-      "path": "favicon/favicon.ico",
-      "type": "ico",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "532dc715eccaf3e765fc236a19fb83dc0ff02f8d7e4a5a0549a612393a6ae347",
-      "size": 48
-    },
-    {
-      "path": "favicon/avalon-appicon-180.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "43375e5980c4f7bbccd7fee74ceaffb3619140dc133c4b91c5ba879bbb99c0a0",
-      "size": 180
-    },
-    {
-      "path": "favicon/avalon-maskable-192.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "539b2f438c44b71bb4f29aa6b46754d3d35bde2686a44d9d7226596cbeb8c2ce",
-      "size": 192
-    },
-    {
-      "path": "favicon/avalon-maskable-512.png",
-      "type": "png",
-      "lockup": "symbol",
-      "variant": "reverse-white",
-      "sha256": "b4bc65bd50f31240b3aae77ec498d04168a86fdca62062af5ab202337a5a9db5",
-      "size": 512
-    },
-    {
-      "path": "print/avalon-horizontal-primary-color.pdf",
-      "type": "pdf",
-      "lockup": "horizontal",
-      "variant": "primary-color",
-      "sha256": "9fa02f13fffbbe67ad865b179c5ea820c8c70ea5babc987cd11fd00fefaa4c44"
-    },
-    {
-      "path": "print/avalon-symbol-primary-color.eps",
-      "type": "eps",
-      "lockup": "symbol",
-      "variant": "primary-color",
-      "sha256": "8386875783c96a496aa52ddd8b8c70875b9f6806e3ad1af9b82929a09fdbe8e2"
-    }
-  ],
-  "deprecated": false,
+  "wordmark": {
+    "source": "source/wordmark.svg",
+    "outlined": true,
+    "height": 400
+  },
+  "minSize": {
+    "symbol": 16,
+    "horizontal": 96,
+    "stacked": 64,
+    "favicon": 16
+  },
   "owners": {
     "product": "待指定",
     "design": "待指定",
     "brand": "待指定",
     "legal": "待指定"
   },
-  "approvals": [
+  "deprecated": false,
+  "files": [
     {
-      "date": "2026-12-02",
-      "role": "design",
-      "result": "proposed"
+      "path": "master/avalon-symbol-master.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "2a636272cff05b58896a2031fd001de221cebd3b4c819ed58423cef182c42327"
     },
     {
-      "date": "2026-12-02",
-      "role": "brand",
-      "result": "pending"
+      "path": "svg/avalon-symbol-primary-color.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "2a636272cff05b58896a2031fd001de221cebd3b4c819ed58423cef182c42327"
     },
     {
-      "date": "2026-12-02",
-      "role": "product",
-      "result": "pending"
+      "path": "png/avalon-symbol-primary-color-16.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 16,
+      "sha256": "9547fde1cb3ddfc6cba378d04dcd406cb2b763628a7dcbbdaa75327885bf7c02"
     },
     {
-      "date": "2026-12-02",
-      "role": "legal",
-      "result": "pending"
+      "path": "png/avalon-symbol-primary-color-24.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 24,
+      "sha256": "9126b1be5234d220f9b5e9b1c6e6ab82714d9a8a115fb41e1540b7a2349bc0eb"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-32.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 32,
+      "sha256": "aacdf1ecc41af6e6b4ca85ae909159a282e01067774f89697d0d20d482655a83"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-48.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 48,
+      "sha256": "a469b39c71f02de16776018b7815bf93811566f216188de3fe012b5ab601eaf4"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-64.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 64,
+      "sha256": "bdc653e942f9c5338ae60899ba32928b26ffe3e50b32d488bb851b0b81fc77df"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-128.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 128,
+      "sha256": "d3d5c2d61442e4d5b5442fb77062ab4740c6e914f079a3815af7b80a57f26cac"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-256.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 256,
+      "sha256": "fe599e620b2c2a87902755992733ab0c056a6492f4fe8e8d6bd96f69bcc81d1a"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 512,
+      "sha256": "d2b890e14047f9c5f17a83e33a3582ba47d77285a65a427eb055028cc02e4d36"
+    },
+    {
+      "path": "png/avalon-symbol-primary-color-1024.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": 1024,
+      "sha256": "15744b3535bac1cdbd31514dd5c9f797ccc685cff90121cbc71c7338e9198259"
+    },
+    {
+      "path": "print/avalon-symbol-primary-color.eps",
+      "type": "eps",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "4163e5088245ee016bf0eb7219c538af4b4e45bfc7e9dc8d8e7243939d9d7a86"
+    },
+    {
+      "path": "print/avalon-symbol-primary-color.pdf",
+      "type": "pdf",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "431395207fa7614b736bb4bb200f7ba8e64b77d47fa0b428d4bf33e5cb6b2790"
+    },
+    {
+      "path": "master/avalon-horizontal-master.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "4a083c0d7450babcb733892083f121f85feab04e5cb68c5a4c0bf64821ab3eb8"
+    },
+    {
+      "path": "svg/avalon-horizontal-primary-color.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "4a083c0d7450babcb733892083f121f85feab04e5cb68c5a4c0bf64821ab3eb8"
+    },
+    {
+      "path": "png/avalon-horizontal-primary-color-96.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": 96,
+      "sha256": "69aaec2f5b3d7a9a5c39861106a04e92bb224e8ee69b3d1372c1bae1d9e4b88f"
+    },
+    {
+      "path": "png/avalon-horizontal-primary-color-160.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": 160,
+      "sha256": "20a84c9cbf14c007b3f65d1e93fe49acde51ac174811e96fd651488cee94facf"
+    },
+    {
+      "path": "png/avalon-horizontal-primary-color-320.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": 320,
+      "sha256": "f1921ec6d713113f01829f0a2904f562609998a79ae615d0caad935199b9c080"
+    },
+    {
+      "path": "png/avalon-horizontal-primary-color-640.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": 640,
+      "sha256": "bde38d692e49ce7daab306bfeb7688c1f9b6379902491188754612277fbc3397"
+    },
+    {
+      "path": "png/avalon-horizontal-primary-color-1280.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": 1280,
+      "sha256": "c75ba39e07615a0ef947e2439acad7c449194f451706ed17416c009aec036a26"
+    },
+    {
+      "path": "print/avalon-horizontal-primary-color.eps",
+      "type": "eps",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "27948be3d0c76276514ac992bc5fe61535a1b47076ef751551c6981bc63309e0"
+    },
+    {
+      "path": "print/avalon-horizontal-primary-color.pdf",
+      "type": "pdf",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "f95deda2b5a038135b8126e41e5b588a5cce0ae82778fa258b5df843566e11a9"
+    },
+    {
+      "path": "master/avalon-stacked-master.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "a1e8bd9a4ba9d105c88676e8aedc166779cdaf928be5c4d9f344ebe997db91fb"
+    },
+    {
+      "path": "svg/avalon-stacked-primary-color.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "a1e8bd9a4ba9d105c88676e8aedc166779cdaf928be5c4d9f344ebe997db91fb"
+    },
+    {
+      "path": "png/avalon-stacked-primary-color-64.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": 64,
+      "sha256": "d0b6e82c607e2103f1f986718cf99c06ab14b3f47eab0a4e6bd52561eda162f4"
+    },
+    {
+      "path": "png/avalon-stacked-primary-color-96.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": 96,
+      "sha256": "5df5c5f0346feda80bc2b6be4402af9f6733ebca91c4760bb925c2bb1f0dcb0b"
+    },
+    {
+      "path": "png/avalon-stacked-primary-color-192.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": 192,
+      "sha256": "799ed1720c09ca61b16b6ac65ed4c2c6b65c6d27d33b8d76d921e1096df3f25b"
+    },
+    {
+      "path": "png/avalon-stacked-primary-color-384.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": 384,
+      "sha256": "a0ac0cdceacdcc8b2380b8ff7f89e6594213c0574664ab72c40ad1ba3e516b1d"
+    },
+    {
+      "path": "png/avalon-stacked-primary-color-768.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": 768,
+      "sha256": "8af082236db120df39786b2679ce2be545717bfc2bec04b58c85148785ed3e78"
+    },
+    {
+      "path": "print/avalon-stacked-primary-color.eps",
+      "type": "eps",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "1b5736ca1a0a398397bb8d22f663a02c23bfe5d77d7fe15837f55f69e3814e5e"
+    },
+    {
+      "path": "print/avalon-stacked-primary-color.pdf",
+      "type": "pdf",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "4627a58e9d50467dba22215e669e254daf4abb2b2f01dbee85b4ae9fe8cf5243"
+    },
+    {
+      "path": "svg/avalon-symbol-mono-black.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "bdbc30e3650b45b26649b6ad30249dac4f8252d4fc7fec7b71871a778f2755a1"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-16.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 16,
+      "sha256": "48570cf36e03170579d88fbaad5822a0bc9b9871804ee74c6fdb5073029fdca5"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-24.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 24,
+      "sha256": "9dd5898aa386b6242b2e7fd9feb425c8817cd8c1e2d61ec2ab5d20d73c8f42dd"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-32.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 32,
+      "sha256": "35f77273ff8449d8738f4626107b3e36f15c5b31d223aa9ff309e32342b137ba"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-48.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 48,
+      "sha256": "33be7640a36527242e834758f35c59ce8091eab86d376545f5ee92677061cc81"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-64.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 64,
+      "sha256": "2d58db993357e77ae687904151eeb25676ba2c5a4b9416ed6c41cf0c23597338"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-128.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 128,
+      "sha256": "0994d5caf8cc10c31afee24b20378809f629c1ade81d15db49a2596839eaf126"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-256.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 256,
+      "sha256": "1d7de06f64b2e0fde8b0649a7ee08f50c5b1b68e8a619dae441c418fb6e5ce8a"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 512,
+      "sha256": "8e0ccc80a1c3d080f6eecc3afacee6a46575e0880129fb7fa0fce4912b777f64"
+    },
+    {
+      "path": "png/avalon-symbol-mono-black-1024.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": 1024,
+      "sha256": "24b8b4fca70e7588a23828c2d398c531d6c0d958fc3d741467226e02d915a7e7"
+    },
+    {
+      "path": "print/avalon-symbol-mono-black.eps",
+      "type": "eps",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "077bd4bdd516c32a94db6d8db2daa9ff6a597d0f4a8d885ad44bd765ff5dbc6b"
+    },
+    {
+      "path": "print/avalon-symbol-mono-black.pdf",
+      "type": "pdf",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "a90872ca8320a2f4d147a1f104fe785d109ad25ffe2bbe85802e6ad1ac3430f0"
+    },
+    {
+      "path": "svg/avalon-horizontal-mono-black.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "28829639d1b13d4306901ad9cc1b2ca1b3318ac291c4202f7e08390e6fc90286"
+    },
+    {
+      "path": "png/avalon-horizontal-mono-black-96.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": 96,
+      "sha256": "9477ddb9f4d66f1b850e3070a8d9ebd9e9683aab118b06d0dc4568abe189acf9"
+    },
+    {
+      "path": "png/avalon-horizontal-mono-black-160.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": 160,
+      "sha256": "3bc5c620f4383feb9b301a0e6e42c9563002122c40e04e0d018e8660463f1fa4"
+    },
+    {
+      "path": "png/avalon-horizontal-mono-black-320.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": 320,
+      "sha256": "79b8a32471a45ca86f291cbe97df7658da653df3b062cbd7ca42aa95c3bcaff6"
+    },
+    {
+      "path": "png/avalon-horizontal-mono-black-640.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": 640,
+      "sha256": "0c14093c60f37e955f523451bfaeb20eb4015f884bb3859282f0287e13e7e26f"
+    },
+    {
+      "path": "png/avalon-horizontal-mono-black-1280.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": 1280,
+      "sha256": "97c30c5536febf8fbc95dd872bd4111508d335526d52d7f81f7ae27371d9933c"
+    },
+    {
+      "path": "print/avalon-horizontal-mono-black.eps",
+      "type": "eps",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "c53b169c20c8407088c1a82554e4ef5be7e538d5ebde3c67a4c7d80c1d3e2000"
+    },
+    {
+      "path": "print/avalon-horizontal-mono-black.pdf",
+      "type": "pdf",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "7d423a8d07c2b44d6afc49b3efb4e54e82e8bdc4a26e6894f45ca09cdc9278a0"
+    },
+    {
+      "path": "svg/avalon-stacked-mono-black.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "d03b926fc8f58279a7e1130ca815b82b9bea49347f42306bd16c3f898e355b08"
+    },
+    {
+      "path": "png/avalon-stacked-mono-black-64.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": 64,
+      "sha256": "c2ddfbdfb40285dac2638e36532094d1cfe6774ba342ac6ec5ff4451197c151d"
+    },
+    {
+      "path": "png/avalon-stacked-mono-black-96.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": 96,
+      "sha256": "dd92234a9970e15c0db62480f8206324726d8aa49f6b3ddd58cf8f860c0c4f90"
+    },
+    {
+      "path": "png/avalon-stacked-mono-black-192.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": 192,
+      "sha256": "b8027541134fb7f528d19559a75929b786750af37a40d386d8f0d354e61bd92d"
+    },
+    {
+      "path": "png/avalon-stacked-mono-black-384.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": 384,
+      "sha256": "d4f0081c23e083912ece4fc4adbaf1754992bf73af82e27e355054446469a5a7"
+    },
+    {
+      "path": "png/avalon-stacked-mono-black-768.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": 768,
+      "sha256": "0030b6db2938a2dc8a8855df0167e65f830f96fd13f1f0dee4ec05b2b14835fe"
+    },
+    {
+      "path": "print/avalon-stacked-mono-black.eps",
+      "type": "eps",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "a4d430de9a111013e595e0fbc124ce29c4171c92201de5e5505cd926c74c01d1"
+    },
+    {
+      "path": "print/avalon-stacked-mono-black.pdf",
+      "type": "pdf",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "size": null,
+      "sha256": "2995142833a7dd1918ad8b31d6fd92218d2fd08adf5f65cdde7f6eff6e9933b7"
+    },
+    {
+      "path": "svg/avalon-symbol-reverse-white.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "20a191a7f7cafc8427f122ccb104c3254cf9c4782150010f52d3ddb6c6db5906"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-16.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 16,
+      "sha256": "2e8e3a19b2c9587887b0eb42f1aad4383b4ea9a3273b41ffdd01f68fe6998b2d"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-24.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 24,
+      "sha256": "6cd1f039d595e1976996a689a245b8ce55ba50b7f5c6dc16447771485b80d653"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-32.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 32,
+      "sha256": "9ede39377d6d93f831a5779532260bf4d46ce6bc0d7c3f851a5880c05e4a8151"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-48.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 48,
+      "sha256": "d89aed390326132fd53712ccb64ad136d461c681e2e162b9f98299f6509e7a6c"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-64.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 64,
+      "sha256": "52f505872d94905a7b5f14baa85012b5ebf1ff41a0d5235b341ab000e6f9d893"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-128.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 128,
+      "sha256": "7b1703d1c27d9b65c1a9849f0ce38aec3624e315b2556a10557d50865a368efc"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-256.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 256,
+      "sha256": "2136e1aca519a52529592edf99b612dd7cb5d06aef75c96f692d7fa954a83f22"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 512,
+      "sha256": "4831c9ae5677dfb48abd781024ee9eccaedaf86124c77484386dd2fd6e8115a9"
+    },
+    {
+      "path": "png/avalon-symbol-reverse-white-1024.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": 1024,
+      "sha256": "55a62b2b667846ff0ecd91c31a0ec6dcd129e0c2e85954ff720301a93e7aef23"
+    },
+    {
+      "path": "print/avalon-symbol-reverse-white.eps",
+      "type": "eps",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "a560072472c4ecabdbecd5f742d8f98f7fa73a3c4756fd492af8cee19d115029"
+    },
+    {
+      "path": "print/avalon-symbol-reverse-white.pdf",
+      "type": "pdf",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "a3869559a98e1736673b968789f30682a93041e9d886db43a4296c65956f542a"
+    },
+    {
+      "path": "svg/avalon-horizontal-reverse-white.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "5dbadb991efb7ae3a2498be3e75a9ec2daa88c933cdc8c56f624c10e527434a4"
+    },
+    {
+      "path": "png/avalon-horizontal-reverse-white-96.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": 96,
+      "sha256": "a3b09460bae690f9abc001fe3540c9ab6d0ea9f3afa881d8f3cddd70b1915d88"
+    },
+    {
+      "path": "png/avalon-horizontal-reverse-white-160.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": 160,
+      "sha256": "8e0467b98153b8c0431d745a95f89c231e7ebdd4152bdc9d89872f9502f94920"
+    },
+    {
+      "path": "png/avalon-horizontal-reverse-white-320.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": 320,
+      "sha256": "1a6ce5cd86b9088fa2aace5b6f35c2bc143887be5b62a5aaed21fb394db8aa7b"
+    },
+    {
+      "path": "png/avalon-horizontal-reverse-white-640.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": 640,
+      "sha256": "fbb0dfe90bca064af844544d1d87c48fa54d7c908680522e69354c5be03c751e"
+    },
+    {
+      "path": "png/avalon-horizontal-reverse-white-1280.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": 1280,
+      "sha256": "d64e6a76bfe5f12ec501b5ac110a504043d4038f0981fc0f993e75332c0b81fe"
+    },
+    {
+      "path": "print/avalon-horizontal-reverse-white.eps",
+      "type": "eps",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "3cbcc56da4994e07ba85ed267349ca99218c7d3792bfcb2c55d1f4829d9f4753"
+    },
+    {
+      "path": "print/avalon-horizontal-reverse-white.pdf",
+      "type": "pdf",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "3633d0beae6d4ce6fd0f591e152661d837a55baac76560f18a2db3623e0ff47c"
+    },
+    {
+      "path": "svg/avalon-stacked-reverse-white.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "f5312a066cf02d55985d924ac586f243662c244b2bd5679f22dc44bb9117319f"
+    },
+    {
+      "path": "png/avalon-stacked-reverse-white-64.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": 64,
+      "sha256": "85afee4376f5ecf96c03902102d49b909228178404a39c874b705392dbd84154"
+    },
+    {
+      "path": "png/avalon-stacked-reverse-white-96.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": 96,
+      "sha256": "1988efd114b29eedce27d0bf418b88fbb039eb72441a3b1ec2c47948d1b07d3b"
+    },
+    {
+      "path": "png/avalon-stacked-reverse-white-192.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": 192,
+      "sha256": "61aed9395a0b00f82719ecbd53df3be6bd6df3b8460d8040dbb5f9eaff3720c2"
+    },
+    {
+      "path": "png/avalon-stacked-reverse-white-384.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": 384,
+      "sha256": "072dc95cc7c0b0d6e7bf5b5abb5af6ce9a0cb18041678bf3e54ee231d7f71349"
+    },
+    {
+      "path": "png/avalon-stacked-reverse-white-768.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": 768,
+      "sha256": "db8cb2fc82b122cc5b9a339836b9c46bf86a7124c6e8cfece307fbee8e88594f"
+    },
+    {
+      "path": "print/avalon-stacked-reverse-white.eps",
+      "type": "eps",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "f3736270cdf8e6f40b88b1f1893d3965d17c402b4a455c8590d723ed61c3f2e5"
+    },
+    {
+      "path": "print/avalon-stacked-reverse-white.pdf",
+      "type": "pdf",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "size": null,
+      "sha256": "ebc45da0e4442de4fad30182df38724f7ed6a2d36c554fc867e575b9f0e4aee3"
+    },
+    {
+      "path": "favicon/avalon-appicon-180.png",
+      "type": "png",
+      "lockup": "icon",
+      "variant": "primary-color",
+      "size": 180,
+      "sha256": "412f41c87a12d606471665862b4c386e3bd3ce3b46cc070017ece4004f1cb91c"
+    },
+    {
+      "path": "favicon/avalon-maskable-192.png",
+      "type": "png",
+      "lockup": "icon",
+      "variant": "primary-color",
+      "size": 192,
+      "sha256": "986ec5288d135097a0a1b1d1e42e814425b1e5258f48a300b7532d7a1d6eb90a"
+    },
+    {
+      "path": "favicon/avalon-maskable-512.png",
+      "type": "png",
+      "lockup": "icon",
+      "variant": "primary-color",
+      "size": 512,
+      "sha256": "af6a6b165a812f9ac8012ca136b791609f29602a4022072147ab1337a96c4d9b"
+    },
+    {
+      "path": "favicon/favicon.ico",
+      "type": "ico",
+      "lockup": "icon",
+      "variant": "primary-color",
+      "size": null,
+      "sha256": "9e4c29d5208a8a01e217799ce553bd00bfea45ba2e5f4d21d6f6ff295a6bf7a1"
     }
   ]
 }

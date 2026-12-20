@@ -1,0 +1,41 @@
+{
+  "id": "avalon",
+  "name": "Avalon",
+  "version": "2.0.0",
+  "updated": "2026-12-20",
+  "canonicalPath": "rw/Avalon/brand/",
+  "canvas": 1000,
+  "grid": 10,
+  "colors": {
+    "primary": "#0F766E",
+    "ink": "#14181F",
+    "paper": "#F4F7F9",
+    "accent": null
+  },
+  "variants": [
+    "primary-color",
+    "mono-black",
+    "reverse-white"
+  ],
+  "symbol": {
+    "source": "source/symbol.svg"
+  },
+  "wordmark": {
+    "source": "source/wordmark.svg",
+    "outlined": true,
+    "height": 400
+  },
+  "minSize": {
+    "symbol": 16,
+    "horizontal": 96,
+    "stacked": 64,
+    "favicon": 16
+  },
+  "owners": {
+    "product": "待指定",
+    "design": "待指定",
+    "brand": "待指定",
+    "legal": "待指定"
+  },
+  "deprecated": false
+}
