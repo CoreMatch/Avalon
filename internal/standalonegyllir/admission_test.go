@@ -132,7 +132,7 @@ func TestDirectSocketProofAndStockCompatibility(t *testing.T) {
 		t.Fatal("stock was marked verified")
 	}
 	id := exchange(t, true, func(conn net.Conn) {
-		if err := writeFrame(conn, map[string]any{"type": "hello", "lobby_id": "avl", "host": "LOCALHOST.TEST.", "port": 5123}); err != nil {
+		if err := writeFrame(conn, 2, map[string]any{"type": "hello", "lobby_id": "avl", "host": "LOCALHOST.TEST.", "port": 5123}); err != nil {
 			t.Fatal(err)
 		}
 		challenge := readTestFrame(t, conn)
@@ -171,7 +171,7 @@ func readTestFrame(t *testing.T, r io.Reader) map[string]string {
 		Challenge string `json:"challenge"`
 		Ports     *[]int `json:"transfer_ports"`
 	}
-	if err := json.Unmarshal(payload, &fields); err != nil || fields.Version != 2 ||
+	if err := json.Unmarshal(payload, &fields); err != nil || (fields.Version != 2 && fields.Version != 3) ||
 		(fields.Type == "ready" && (fields.Ports == nil || len(*fields.Ports) != 0)) {
 		t.Fatalf("invalid control response: %s", payload)
 	}
@@ -185,7 +185,7 @@ func TestSelectionRejectsDuplicateFieldsAndTransfer(t *testing.T) {
 		`{"v":1,"type":"hello","lobby_id":"avl","host":"localhost.test","port":5123}`,
 	} {
 		wire := append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)
-		if _, err := readSelection(bytes.NewReader(wire)); err == nil {
+		if _, _, _, err := readHello(bytes.NewReader(wire)); err == nil {
 			t.Errorf("accepted %s", body)
 		}
 	}

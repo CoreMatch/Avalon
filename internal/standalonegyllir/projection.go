@@ -27,8 +27,17 @@ type RoomObservation struct {
 	Players    int
 	Capacity   int
 	Generation string
-	Open       bool
-	InGame     bool
+	// Open is the public browse eligibility used by the v1 projection.
+	Open bool
+	// Joinable is the route eligibility regardless of public visibility.
+	Joinable bool
+	InGame   bool
+	// Access is the configured/derived AccessPolicy for publication.
+	Access string
+	// Label is the localized server label for the directory row.
+	Label string
+	// CreatedAt is the room instance creation time.
+	CreatedAt time.Time
 }
 
 type projectionData struct {

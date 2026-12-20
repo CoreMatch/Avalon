@@ -191,13 +191,129 @@ func (a *api) consume(ctx context.Context, attempt proof) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	id := result.Profile.ID
-	name := result.Profile.Name
+	return a.validatedProfile(result.Issuer, result.Profile)
+}
+
+func (a *api) validatedProfile(issuer string, profile Identity) (*Identity, error) {
+	id := profile.ID
+	name := profile.Name
 	raw, err := hex.DecodeString(id)
-	if result.Issuer != a.config.Issuer || err != nil || len(raw) != 16 || id != hex.EncodeToString(raw) ||
+	if issuer != a.config.Issuer || err != nil || len(raw) != 16 || id != hex.EncodeToString(raw) ||
 		id == strings.Repeat("0", 32) || name == "" || utf8.RuneCountInString(name) > 32 ||
 		strings.TrimSpace(name) != name || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return nil, unavailable
 	}
-	return &result.Profile, nil
+	return &profile, nil
+}
+
+// scoped returns an independent credential cache for another OAuth scope.
+func (a *api) scoped(scope string) *api {
+	copyAPI, err := newAPI(a.config, a.secret)
+	if err != nil {
+		return nil
+	}
+	copyAPI.scope = scope
+	copyAPI.http = a.http
+	return copyAPI
+}
+
+// retryable reports whether a write may be retried with the same request_id
+// after an uncertain transport or dependency failure.
+func retryable(err error) bool {
+	if err == nil || errors.Is(err, pending) {
+		return false
+	}
+	var decision socketDecision
+	return !errors.As(err, &decision)
+}
+
+func (a *api) postRetry(ctx context.Context, path string, body, output any) error {
+	err := a.post(ctx, path, body, output)
+	if retryable(err) && ctx.Err() == nil {
+		err = a.post(ctx, path, body, output)
+	}
+	return err
+}
+
+type destinationProofBody struct {
+	Verification int    `json:"verification_version"`
+	Attempt      string `json:"attempt_id"`
+	Digest       string `json:"challenge_digest"`
+	PublicEntry  string `json:"public_entry_id"`
+	Host         string `json:"host"`
+	Port         int    `json:"port"`
+}
+
+type destinationRegisterBody struct {
+	RequestID         string `json:"request_id"`
+	Verification      int    `json:"verification_version"`
+	AttemptID         string `json:"attempt_id"`
+	ChallengeDigest   string `json:"challenge_digest"`
+	PublicEntry       string `json:"public_entry_id"`
+	Host              string `json:"host"`
+	Port              int    `json:"port"`
+	Build             int    `json:"build"`
+	Mode              string `json:"mode"`
+	Selection         string `json:"selection,omitempty"`
+	TransferReference string `json:"transfer_reference,omitempty"`
+	PreviousAttemptID string `json:"previous_attempt_id,omitempty"`
+}
+
+func (a *api) registerV3(ctx context.Context, body destinationRegisterBody) (time.Time, error) {
+	var result struct {
+		Expires time.Time `json:"expires_at"`
+	}
+	err := a.postRetry(ctx, "/v1/session/destinations/register", body, &result)
+	return result.Expires, err
+}
+
+type destinationConsumeResult struct {
+	AttemptID     string   `json:"attempt_id"`
+	Issuer        string   `json:"issuer"`
+	Selected      Identity `json:"selected_profile"`
+	TransferPorts []int    `json:"transfer_ports"`
+}
+
+func (a *api) consumeV3(ctx context.Context, body destinationProofBody, wantAttempt string) (*Identity, []int, error) {
+	var result destinationConsumeResult
+	err := a.post(ctx, "/v1/session/destinations/consume", body, &result)
+	if errors.Is(err, pending) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if result.AttemptID != wantAttempt || result.TransferPorts == nil || len(result.TransferPorts) > 64 {
+		return nil, nil, unavailable
+	}
+	identity, err := a.validatedProfile(result.Issuer, result.Selected)
+	if err != nil {
+		return nil, nil, err
+	}
+	return identity, append([]int(nil), result.TransferPorts...), nil
+}
+
+type selectionBindBody struct {
+	RequestID   string `json:"request_id"`
+	Selection   string `json:"selection"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	Mode        string `json:"mode"`
+	Correlation string `json:"correlation_id"`
+}
+
+type selectionBindResult struct {
+	Destination       string `json:"destination_id"`
+	Generation        string `json:"generation"`
+	Host              string `json:"host"`
+	Port              int    `json:"port"`
+	Mode              string `json:"mode"`
+	Build             int    `json:"build"`
+	TransportRevision int    `json:"transport_revision,omitempty"`
+}
+
+func (a *api) bindSelection(ctx context.Context, bindAPI *api, body selectionBindBody) (selectionBindResult, error) {
+	var result selectionBindResult
+	err := bindAPI.postRetry(ctx, "/v1/selections/bind", body, &result)
+	return result, err
 }

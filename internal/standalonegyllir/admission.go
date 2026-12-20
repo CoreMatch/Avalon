@@ -2,7 +2,6 @@ package standalonegyllir
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,9 +14,9 @@ import (
 	"net"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 )
 
 type Config struct {
@@ -32,6 +31,17 @@ type Config struct {
 	Certificate string           `json:"certificate"`
 	PrivateKey  string           `json:"privateKey"`
 	Projection  ProjectionConfig `json:"projection"`
+
+	// PublisherID is the stable publisher identity registered with Gyllir.
+	// Empty defaults to Deployment.
+	PublisherID string `json:"publisherID,omitempty"`
+	// Mode selects the Gyllir destination mode: "enhanced" (default) or
+	// "normal".
+	Mode string `json:"mode,omitempty"`
+	// Access selects the directory AccessPolicy: "public" (default),
+	// "code-only" or "code-and-lobby". Hidden or password-protected rooms
+	// always publish as "code-only".
+	Access string `json:"access,omitempty"`
 }
 
 type Identity struct {
@@ -60,11 +70,19 @@ type verifier interface {
 
 type Admission struct {
 	config    Config
+	secret    string
 	tls       *tls.Config
 	api       verifier
 	key       [32]byte
 	listening atomic.Bool
 	room      func() RoomObservation
+	publisher *Publisher
+
+	// currentDestination/currentGeneration are published by the publisher
+	// loop so Normal selection binding can reject stale generations.
+	destinationMu      sync.RWMutex
+	currentDestination string
+	currentGeneration  string
 }
 
 var active atomic.Pointer[Admission]
@@ -96,10 +114,22 @@ func validHost(host string) bool {
 
 func New(c Config, secret string, key []byte) (*Admission, error) {
 	c.Host = normalizeHost(c.Host)
+	if c.PublisherID == "" {
+		c.PublisherID = c.Deployment
+	}
+	if c.Mode == "" {
+		c.Mode = "enhanced"
+	}
+	if c.Access == "" {
+		c.Access = "public"
+	}
 	if !validHost(c.Host) || c.Port < 1 || c.Port > 65535 ||
 		!lobbyPattern.MatchString(c.Lobby) || !issuerPattern.MatchString(c.Issuer) ||
 		c.Deployment == "" || len(c.Deployment) > 64 || strings.TrimSpace(c.Deployment) != c.Deployment ||
-		c.ClientID == "" || secret == "" || len(key) != 32 {
+		c.ClientID == "" || secret == "" || len(key) != 32 ||
+		len(c.PublisherID) > 64 || strings.TrimSpace(c.PublisherID) != c.PublisherID ||
+		(c.Mode != "normal" && c.Mode != "enhanced") ||
+		(c.Access != "public" && c.Access != "code-only" && c.Access != "code-and-lobby") {
 		return nil, errors.New("invalid standalone Gyllir configuration")
 	}
 	api, err := newAPI(c, secret)
@@ -111,11 +141,23 @@ func New(c Config, secret string, key []byte) (*Admission, error) {
 		return nil, err
 	}
 	return &Admission{
-		config: c, api: api, key: [32]byte(key),
+		config: c, secret: secret, api: api, key: [32]byte(key),
 		tls: &tls.Config{
 			MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}, SessionTicketsDisabled: true,
 		},
 	}, nil
+}
+
+func (a *Admission) setCurrentDestination(destination, generation string) {
+	a.destinationMu.Lock()
+	a.currentDestination, a.currentGeneration = destination, generation
+	a.destinationMu.Unlock()
+}
+
+func (a *Admission) currentDestinationIdentity() (string, string) {
+	a.destinationMu.RLock()
+	defer a.destinationMu.RUnlock()
+	return a.currentDestination, a.currentGeneration
 }
 
 type peekedConn struct {
@@ -157,49 +199,8 @@ func (a *Admission) Accept(ctx context.Context, conn net.Conn) (net.Conn, *Ident
 	}
 }
 
-func readSelection(r io.Reader) (selection, error) {
-	var lenBytes [4]byte
-	if _, err := io.ReadFull(r, lenBytes[:]); err != nil {
-		return selection{}, err
-	}
-	size := binary.BigEndian.Uint32(lenBytes[:])
-	if size == 0 || size > 4096 {
-		return selection{}, errors.New("invalid game control length")
-	}
-	body := make([]byte, size)
-	if _, err := io.ReadFull(r, body); err != nil {
-		return selection{}, err
-	}
-	if !utf8.Valid(body) {
-		return selection{}, errors.New("invalid game control encoding")
-	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	var hello selection
-	fields := map[string]any{"v": &hello.Version, "type": &hello.Type, "lobby_id": &hello.Lobby, "host": &hello.Host, "port": &hello.Port}
-	badHello := errors.New("invalid standalone game hello")
-	if token, err := dec.Token(); err != nil || token != json.Delim('{') {
-		return selection{}, badHello
-	}
-	for dec.More() {
-		token, err := dec.Token()
-		field, _ := token.(string)
-		target := fields[field]
-		if err != nil || target == nil || dec.Decode(target) != nil {
-			return selection{}, badHello
-		}
-		delete(fields, field)
-	}
-	if token, err := dec.Token(); err != nil || token != json.Delim('}') || len(fields) != 0 {
-		return selection{}, badHello
-	}
-	if _, err := dec.Token(); err != io.EOF || hello.Version != 2 || hello.Type != "hello" {
-		return selection{}, badHello
-	}
-	return hello, nil
-}
-
-func writeFrame(w io.Writer, fields map[string]any) error {
-	fields["v"] = 2
+func writeFrame(w io.Writer, version int, fields map[string]any) error {
+	fields["v"] = version
 	body, err := json.Marshal(fields)
 	if err != nil {
 		return err
@@ -213,26 +214,37 @@ func writeFrame(w io.Writer, fields map[string]any) error {
 	return err
 }
 
-func reject(conn net.Conn, code string) (*Identity, error) {
-	_ = writeFrame(conn, map[string]any{"type": "error", "code": code})
+func reject(conn net.Conn, version int, code string) (*Identity, error) {
+	_ = writeFrame(conn, version, map[string]any{"type": "error", "code": code})
 	return nil, errors.New(code)
 }
 
 func (a *Admission) verify(ctx context.Context, conn net.Conn) (*Identity, error) {
-	hello, err := readSelection(conn)
+	version, helloV2, helloV3, err := readHello(conn)
 	if err != nil {
-		return reject(conn, "rw_request_invalid")
+		var versionErr *helloVersionError
+		if errors.As(err, &versionErr) {
+			return reject(conn, versionErr.version, "rw_selection_invalid")
+		}
+		return reject(conn, 2, "rw_request_invalid")
 	}
+	if version == 2 {
+		return a.verifyV2(ctx, conn, helloV2)
+	}
+	return a.verifyV3(ctx, conn, helloV3)
+}
+
+func (a *Admission) verifyV2(ctx context.Context, conn net.Conn, hello selection) (*Identity, error) {
 	if hello.Lobby != a.config.Lobby || normalizeHost(hello.Host) != a.config.Host || hello.Port != a.config.Port || !a.canJoin() {
-		return reject(conn, "rw_selection_invalid")
+		return reject(conn, 2, "rw_selection_invalid")
 	}
 	hello.Host = a.config.Host
 	var id, challenge [32]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		return reject(conn, "rw_dependency_unavailable")
+		return reject(conn, 2, "rw_dependency_unavailable")
 	}
 	if _, err := rand.Read(challenge[:]); err != nil {
-		return reject(conn, "rw_dependency_unavailable")
+		return reject(conn, 2, "rw_dependency_unavailable")
 	}
 	encode := base64.RawURLEncoding.EncodeToString
 	digest := sha256.Sum256(challenge[:])
@@ -245,20 +257,20 @@ func (a *Admission) verify(ctx context.Context, conn net.Conn) (*Identity, error
 	defer cancel()
 	remoteExpiry, err := a.api.register(registerCtx, hello, attempt)
 	if err != nil {
-		return reject(conn, decisionCode(err))
+		return reject(conn, 2, decisionCode(err))
 	}
 	if remoteExpiry.Before(expiry) {
 		expiry = remoteExpiry
 	}
 	if !time.Now().Before(expiry) {
-		return reject(conn, "rw_attempt_expired")
+		return reject(conn, 2, "rw_attempt_expired")
 	}
 	if err := conn.SetDeadline(expiry); err != nil {
 		return nil, err
 	}
 	proofCtx, done := context.WithDeadline(registerCtx, expiry)
 	defer done()
-	if err := writeFrame(conn, map[string]any{"type": "challenge", "attempt_id": attempt.Attempt,
+	if err := writeFrame(conn, 2, map[string]any{"type": "challenge", "attempt_id": attempt.Attempt,
 		"challenge": encode(challenge[:]), "expires_at": expiry.UTC().Format(time.RFC3339Nano)}); err != nil {
 		return nil, err
 	}
@@ -267,23 +279,119 @@ func (a *Admission) verify(ctx context.Context, conn net.Conn) (*Identity, error
 	for {
 		identity, err := a.api.consume(proofCtx, attempt)
 		if proofCtx.Err() != nil {
-			return reject(conn, "rw_attempt_expired")
+			return reject(conn, 2, "rw_attempt_expired")
 		}
 		if err != nil {
-			return reject(conn, decisionCode(err))
+			return reject(conn, 2, decisionCode(err))
 		}
 		if identity != nil {
 			if !a.canJoin() {
-				return reject(conn, "rw_selection_invalid")
+				return reject(conn, 2, "rw_selection_invalid")
 			}
 			identity.ID = a.effectiveID(identity.ID)
-			err := writeFrame(conn, map[string]any{"type": "ready", "attempt_id": attempt.Attempt, "transfer_ports": []int{}})
+			err := writeFrame(conn, 2, map[string]any{"type": "ready", "attempt_id": attempt.Attempt, "transfer_ports": []int{}})
 			return identity, err
 		}
 		select {
 		case <-poll.C:
 		case <-proofCtx.Done():
-			return reject(conn, "rw_attempt_expired")
+			return reject(conn, 2, "rw_attempt_expired")
+		}
+	}
+}
+
+func (a *Admission) verifyV3(ctx context.Context, conn net.Conn, hello destinationHello) (*Identity, error) {
+	if normalizeHost(hello.Host) != a.config.Host || hello.Port != a.config.Port ||
+		hello.PublicEntry != a.config.Lobby || !a.canJoin() {
+		return reject(conn, 3, "rw_selection_invalid")
+	}
+	raw, ok := a.api.(*api)
+	if !ok || raw == nil {
+		return reject(conn, 3, "rw_dependency_unavailable")
+	}
+	var id, challenge [32]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return reject(conn, 3, "rw_dependency_unavailable")
+	}
+	if _, err := rand.Read(challenge[:]); err != nil {
+		return reject(conn, 3, "rw_dependency_unavailable")
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	digest := sha256.Sum256(challenge[:])
+	attemptID := encode(id[:])
+	digestText := encode(digest[:])
+	registerBody := destinationRegisterBody{
+		RequestID:         newRequestID(),
+		Verification:      3,
+		AttemptID:         attemptID,
+		ChallengeDigest:   digestText,
+		PublicEntry:       a.config.Lobby,
+		Host:              a.config.Host,
+		Port:              a.config.Port,
+		Build:             gameVersion,
+		Mode:              "enhanced",
+		Selection:         hello.Selection,
+		TransferReference: hello.TransferReference,
+		PreviousAttemptID: hello.PreviousAttemptID,
+	}
+	expiry := time.Now().Add(30 * time.Second)
+	if err := conn.SetDeadline(expiry); err != nil {
+		return nil, err
+	}
+	registerCtx, cancel := context.WithDeadline(ctx, expiry)
+	defer cancel()
+	remoteExpiry, err := raw.registerV3(registerCtx, registerBody)
+	if err != nil {
+		return reject(conn, 3, decisionCode(err))
+	}
+	if remoteExpiry.Before(expiry) {
+		expiry = remoteExpiry
+	}
+	if !time.Now().Before(expiry) {
+		return reject(conn, 3, "rw_attempt_expired")
+	}
+	if err := conn.SetDeadline(expiry); err != nil {
+		return nil, err
+	}
+	proofCtx, done := context.WithDeadline(registerCtx, expiry)
+	defer done()
+	if err := writeFrame(conn, 3, map[string]any{"type": "challenge", "attempt_id": attemptID,
+		"challenge": encode(challenge[:]), "expires_at": expiry.UTC().Format(time.RFC3339Nano)}); err != nil {
+		return nil, err
+	}
+	proofBody := destinationProofBody{
+		Verification: 3,
+		Attempt:      attemptID,
+		Digest:       digestText,
+		PublicEntry:  a.config.Lobby,
+		Host:         a.config.Host,
+		Port:         a.config.Port,
+	}
+	poll := time.NewTicker(200 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		identity, ports, err := raw.consumeV3(proofCtx, proofBody, attemptID)
+		if proofCtx.Err() != nil {
+			return reject(conn, 3, "rw_attempt_expired")
+		}
+		if err != nil {
+			return reject(conn, 3, decisionCode(err))
+		}
+		if identity != nil {
+			if !a.canJoin() {
+				return reject(conn, 3, "rw_selection_invalid")
+			}
+			identity.ID = a.effectiveID(identity.ID)
+			if ports == nil {
+				ports = []int{}
+			}
+			err := writeFrame(conn, 3, map[string]any{"type": "ready", "attempt_id": attemptID, "transfer_ports": ports})
+			return identity, err
+		}
+		select {
+		case <-poll.C:
+		case <-proofCtx.Done():
+			return reject(conn, 3, "rw_attempt_expired")
 		}
 	}
 }

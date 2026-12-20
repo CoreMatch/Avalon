@@ -15,6 +15,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/manage"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/invitation"
 	"github.com/CoreMatch/Avalon/internal/net"
 	"github.com/CoreMatch/Avalon/internal/net/core"
 	"github.com/CoreMatch/Avalon/internal/net/gameserver"
@@ -184,10 +185,14 @@ func (r *Runtime) Start() error {
 		manager.Configure(waitingroom.RoleOrdinary, waitingroom.Actor{})
 	}
 	waitingroom.SetDefault(manager)
+	invitation.SetDefault(invitation.NewManager())
 	r.Session.AfterStart = func() error { return gameserver.ApplyWaitingRoomHost() }
 
 	if gyllir != nil {
 		if err := startStandaloneProjection(gyllir, r.Session); err != nil {
+			return err
+		}
+		if _, err := startStandalonePublisher(gyllir, r.Session); err != nil {
 			return err
 		}
 	}
