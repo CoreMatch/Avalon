@@ -15,10 +15,11 @@ func TestI18NBundleLoad(t *testing.T) {
 	}
 	bundle := NewI18NBundleFromBytes(b)
 
-	// HPS_en_US.properties 去掉注释与续行后正好 207 个 key; 数量变化说明解析器漂移了
-	// (205 + Cascade 大厅新增的 err.lobbyNoStart + 解耦新增的 err.startDisabled)
-	if bundle.Size() != 207 {
-		t.Fatalf("bundle size = %d, want 207", bundle.Size())
+	// HPS_en_US.properties 去掉注释与续行后正好 209 个 key; 数量变化说明解析器漂移了
+	// (205 + Cascade 大厅新增的 err.lobbyNoStart + 解耦新增的 err.startDisabled
+	//  + 等待室系统 host 新增的 waiting.host.label 与 kick.reservedName)
+	if bundle.Size() != 209 {
+		t.Fatalf("bundle size = %d, want 209", bundle.Size())
 	}
 	if !bundle.Contains("serverCommands.addai") {
 		t.Fatal("missing serverCommands.addai")
