@@ -304,6 +304,8 @@ func (m *Manager) Execute(ctx context.Context, req Request) (Result, error) {
 	}
 	digest := requestDigest(req)
 
+	m.reconcileLocked()
+
 	m.mu.Lock()
 	if prior, ok := m.actions[req.ActionID]; ok {
 		m.mu.Unlock()
@@ -318,7 +320,6 @@ func (m *Manager) Execute(ctx context.Context, req Request) (Result, error) {
 	}
 	m.mu.Unlock()
 
-	m.reconcileLocked()
 	record := m.baseRecord(req, now)
 	finish := func(outcome string, err error) (Result, error) {
 		record.Result = outcome
@@ -362,22 +363,28 @@ func (m *Manager) Execute(ctx context.Context, req Request) (Result, error) {
 	}
 	record.RoomGeneration = req.RoomGeneration
 
-	// Resolve and bind the current target session.
-	target, targetPlayer, err := resolveTarget(req)
-	if err != nil {
-		return finish(OutcomeStale, err)
-	}
-	record.Target = target
-	if targetPlayer != nil {
-		record.Target.ID = targetPlayer.ConnectHexID()
-		record.Target.Name = targetPlayer.Name()
-		if record.Target.IP == "" {
-			record.Target.IP = targetPlayer.SanctionIP()
+	// Resolve and bind the current target session. Whole-room and clear
+	// actions have no single target.
+	target := req.Target
+	var targetPlayer *player.Player
+	if requiresTarget(req.Sanction) {
+		var err error
+		target, targetPlayer, err = resolveTarget(req)
+		if err != nil {
+			return finish(OutcomeStale, err)
+		}
+		if targetPlayer != nil {
+			target.ID = targetPlayer.ConnectHexID()
+			target.Name = targetPlayer.Name()
+			if target.IP == "" {
+				target.IP = targetPlayer.SanctionIP()
+			}
+		}
+		if err := validateTarget(req, target, targetPlayer); err != nil {
+			return finish(OutcomeStale, err)
 		}
 	}
-	if err := validateTarget(req, target, targetPlayer); err != nil {
-		return finish(OutcomeStale, err)
-	}
+	record.Target = target
 
 	var cancelFlag atomic.Bool
 	generation := req.RoomGeneration
@@ -519,6 +526,15 @@ func resolveTarget(req Request) (Target, *player.Player, error) {
 	return target, nil, fmt.Errorf("%w: target is required", ErrStale)
 }
 
+func requiresTarget(sanction Sanction) bool {
+	switch sanction {
+	case SanctionClearBans, SanctionClearMutes, SanctionRoomMute, SanctionRoomUnmute:
+		return false
+	default:
+		return true
+	}
+}
+
 func validateTarget(req Request, target Target, p *player.Player) error {
 	if req.Scope == ScopeProxyWide && currentProxyWideEnforcer() == nil {
 		return fmt.Errorf("%w: proxy-wide enforcement is unavailable", ErrDenied)
@@ -588,7 +604,7 @@ func (m *Manager) enforce(ctx context.Context, req Request, target Target, p *pl
 	}
 	label := systemLabel(req, actor, inWaiting)
 	reason := escapeText(req.Reason)
-	disconnectReason := label + ": " + firstNonEmpty(reason, defaultReason(req.Sanction))
+	disconnectReason := escapeText(label) + ": " + firstNonEmpty(reason, defaultReason(req.Sanction))
 	durationSec := int(req.Duration.Seconds())
 	if durationSec < 0 {
 		durationSec = 0
@@ -801,7 +817,7 @@ func Reconcile() { Default().reconcileLocked() }
 
 func systemLabel(req Request, actor waitingroom.Actor, inWaiting bool) string {
 	if inWaiting && strings.TrimSpace(actor.Label) != "" {
-		return actor.Label
+		return strings.ReplaceAll(actor.Label, "&&", "&")
 	}
 	return req.Initiator.Name
 }
