@@ -302,6 +302,13 @@ func (m *Manager) Execute(ctx context.Context, req Request) (Result, error) {
 			req.RoomID = r.RoomID
 		}
 	}
+	// Bind the implicit active generation before authorization and digesting:
+	// denied attempts must still be attributable to the generation, and the
+	// same action ID must conflict across generation changes.
+	actor, inWaiting := waitingroom.Current()
+	if inWaiting && req.RoomGeneration == "" {
+		req.RoomGeneration = actor.Generation
+	}
 	digest := requestDigest(req)
 
 	m.reconcileLocked()
@@ -345,15 +352,12 @@ func (m *Manager) Execute(ctx context.Context, req Request) (Result, error) {
 		return finish(OutcomeDenied, err)
 	}
 
-	// Bind the active waiting-room generation before any side effect.
-	actor, inWaiting := waitingroom.Current()
+	// Reject a request whose explicit generation no longer matches before any
+	// side effect. The implicit generation was already captured above.
 	if waitingroom.Required() && !inWaiting {
 		return finish(OutcomeStale, ErrStale)
 	}
 	if inWaiting {
-		if req.RoomGeneration == "" {
-			req.RoomGeneration = actor.Generation
-		}
 		if req.RoomGeneration != actor.Generation {
 			return finish(OutcomeStale, ErrStale)
 		}

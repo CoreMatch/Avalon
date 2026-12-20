@@ -163,10 +163,42 @@ func TestExecuteDeniedAndStaleAreAudited(t *testing.T) {
 	if records[0].Result != OutcomeDenied || records[1].Result != OutcomeStale {
 		t.Fatalf("audit outcomes = %#v", records)
 	}
+	if records[0].RoomGeneration == "" || records[0].RoomGeneration != r.RoomGeneration {
+		t.Fatalf("denied audit generation = %q, want %q", records[0].RoomGeneration, r.RoomGeneration)
+	}
 	if _, err := manager.Audit(nil); !errors.Is(err, ErrDenied) {
 		t.Fatalf("nil reader Audit error = %v", err)
 	}
 	if _, err := NewReader("player"); !errors.Is(err, ErrDenied) {
 		t.Fatalf("player audit reader unexpectedly allowed")
+	}
+}
+
+func TestImplicitGenerationScopesActionID(t *testing.T) {
+	manager, r := setupModeration(t)
+	target, _ := addModerationPlayer(r, "target4", "Target")
+	req := Request{
+		ActionID:     "act-generation",
+		Initiator:    Initiator{ID: "console", Name: "console", Authority: AuthorityConsole, Authenticated: true},
+		Target:       Target{ID: target.ConnectHexID()},
+		TargetPlayer: target,
+		Sanction:     SanctionKick,
+		Scope:        ScopeLocal,
+		Allowed:      true,
+	}
+	first, err := manager.Execute(context.Background(), req)
+	if err != nil || first.Status != OutcomeApplied || first.Record.RoomGeneration != r.RoomGeneration {
+		t.Fatalf("first Execute = %#v, %v", first, err)
+	}
+	newGeneration := waitingroom.NewGeneration(r.RoomID, r.CreatedAt.Add(1))
+	r.RoomGeneration = newGeneration
+	waitingroom.Reassign(waitingroom.RoleWaitingRoomHost,
+		waitingroom.NewActor(waitingroom.RoleWaitingRoomHost, r.RoomID, newGeneration, waitingroom.DefaultLabelEN))
+	conflict, err := manager.Execute(context.Background(), req)
+	if !errors.Is(err, ErrConflict) || conflict.Status != OutcomeConflict {
+		t.Fatalf("cross-generation replay = %#v, %v", conflict, err)
+	}
+	if conflict.Record.RoomGeneration != newGeneration {
+		t.Fatalf("conflict record generation = %q, want %q", conflict.Record.RoomGeneration, newGeneration)
 	}
 }
