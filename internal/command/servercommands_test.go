@@ -362,10 +362,10 @@ func TestServerAuditRestrictedAndListsRecords(t *testing.T) {
 // reconnect can be reversed through the same system-host audit path.
 func TestServerUnbanOfflineByUUID(t *testing.T) {
 	h, _, _, _ := setupWaitingRoomCommands(t, 0)
-	const rawID = "0123456789abcdef0123456789abcdef"
-	global.Core.Admin.BanUUID(rawID)
+	const rawID = "a2f7d94c94a1f8b5520a42e19bb688752fbeffe707d88824b7e6d7f8cf7d0964"
+	global.Core.Admin.BanUUID(strings.ToUpper(rawID))
 
-	h.HandleMessageWith("unban 01234567-89ab-cdef-0123-456789abcdef", nil)
+	h.HandleMessageWith("unban A2F7D94C94A1F8B5520A42E19BB688752FBEFFE707D88824B7E6D7F8CF7D0964", nil)
 	if global.Core.Admin.IsUUIDBanned(rawID) {
 		t.Fatal("offline UUID ban was not reversed")
 	}

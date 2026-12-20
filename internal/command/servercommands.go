@@ -55,7 +55,7 @@ func moderateWaitingRoom(sanction moderation.Sanction, target *player.Player, du
 // for stored-ban reversals, never for a live player position.
 func normalizeModerationID(value string) (string, bool) {
 	id := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), "-", ""))
-	if len(id) != 32 {
+	if len(id) != 32 && len(id) != 64 {
 		return "", false
 	}
 	for _, r := range id {
@@ -64,6 +64,13 @@ func normalizeModerationID(value string) (string, bool) {
 		}
 	}
 	return id, true
+}
+
+func serverCommandOutput(d *Deps, param any) func(string) {
+	if reply, ok := param.(func(string)); ok && reply != nil {
+		return reply
+	}
+	return d.print
 }
 
 // moderateWaitingRoomID routes an offline reversal through the same system
@@ -207,10 +214,7 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 	// This command is server-only; the reader enforces the operator role
 	// independently of the command transport.
 	h.Register("audit", "serverCommands.audit", func(_ []string, param any) {
-		out := d.print
-		if reply, ok := param.(func(string)); ok && reply != nil {
-			out = reply
-		}
+		out := serverCommandOutput(d, param)
 		reader, err := moderation.NewReader("console")
 		if err != nil {
 			out("Audit denied")
@@ -264,25 +268,26 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 	// 有意修正（作者已批准，2026-11-04）: 上游 unban 与 ban 一样 fire PlayerBanEvent
 	// (ServerCommands.kt:131-135, 上游笔误). 按作者决定改为真正的解封语义:
 	// 触发 PlayerUnBanEvent, 由房间默认监听清除封禁记录 (DECISIONS D-10).
-	h.RegisterWith("unban", "<PlayerPositionNoAI|UUID>", "serverCommands.ban", func(arg []string, _ any) {
+	h.RegisterWith("unban", "<PlayerPositionNoAI|UUID>", "serverCommands.ban", func(arg []string, param any) {
+		out := serverCommandOutput(d, param)
 		if d.Session == nil {
 			return
 		}
 		if id, ok := normalizeModerationID(arg[0]); ok {
 			if waitingroom.IsWaitingRoom() {
 				if err := moderateWaitingRoomID(moderation.SanctionUnban, id, tr("unban.yes", id)); err != nil {
-					d.printf("Unban failed: {0}", err)
+					out("Unban failed: " + err.Error())
 					return
 				}
-				d.printf("Player: {0} has been removed from the blacklist", id)
+				out("Player: " + id + " has been removed from the blacklist")
 				return
 			}
 			if global.Core != nil && global.Core.Admin != nil && global.Core.Admin.IsUUIDBanned(id) {
 				global.Core.Admin.UnBanUUID(id)
-				d.printf("Player: {0} has been removed from the blacklist", id)
+				out("Player: " + id + " has been removed from the blacklist")
 				return
 			}
-			d.print("No stored ban matches the target")
+			out("No stored ban matches the target")
 			return
 		}
 		if p := playerPosition(d.Session, arg[0], d.print); p != nil {
