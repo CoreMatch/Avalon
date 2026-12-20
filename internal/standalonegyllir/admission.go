@@ -112,6 +112,24 @@ func validHost(host string) bool {
 	return true
 }
 
+func validGenerationText(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		if value[i] < 0x20 || value[i] == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func validRegisterResult(result destinationRegisterResult, cfg Config) bool {
+	return validDestination(result.Destination) && validGenerationText(result.Generation) &&
+		result.PublicEntry == cfg.Lobby && result.Host == cfg.Host && result.Port == cfg.Port &&
+		result.Mode == "enhanced" && result.Build == gameVersion && result.TransportRevision == 3
+}
+
 func New(c Config, secret string, key []byte) (*Admission, error) {
 	c.Host = normalizeHost(c.Host)
 	if c.PublisherID == "" {
@@ -344,8 +362,16 @@ func (a *Admission) verifyV3(ctx context.Context, conn net.Conn, hello destinati
 	if err != nil {
 		return reject(conn, 3, decisionCode(err))
 	}
-	if remoteExpiry.Before(expiry) {
-		expiry = remoteExpiry
+	if !validRegisterResult(remoteExpiry, a.config) {
+		return reject(conn, 3, "rw_dependency_unavailable")
+	}
+	destination, generation := a.currentDestinationIdentity()
+	if destination == "" || generation == "" ||
+		remoteExpiry.Destination != destination || remoteExpiry.Generation != generation {
+		return reject(conn, 3, "rw_selection_invalid")
+	}
+	if remoteExpiry.Expires.Before(expiry) {
+		expiry = remoteExpiry.Expires
 	}
 	if !time.Now().Before(expiry) {
 		return reject(conn, 3, "rw_attempt_expired")

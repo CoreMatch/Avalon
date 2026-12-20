@@ -259,12 +259,22 @@ type destinationRegisterBody struct {
 	PreviousAttemptID string `json:"previous_attempt_id,omitempty"`
 }
 
-func (a *api) registerV3(ctx context.Context, body destinationRegisterBody) (time.Time, error) {
-	var result struct {
-		Expires time.Time `json:"expires_at"`
-	}
+type destinationRegisterResult struct {
+	Destination       string    `json:"destination_id"`
+	Generation        string    `json:"generation"`
+	PublicEntry       string    `json:"public_entry_id"`
+	Host              string    `json:"host"`
+	Port              int       `json:"port"`
+	Mode              string    `json:"mode"`
+	Build             int       `json:"build"`
+	TransportRevision int       `json:"transport_revision"`
+	Expires           time.Time `json:"expires_at"`
+}
+
+func (a *api) registerV3(ctx context.Context, body destinationRegisterBody) (destinationRegisterResult, error) {
+	var result destinationRegisterResult
 	err := a.postRetry(ctx, "/v1/session/destinations/register", body, &result)
-	return result.Expires, err
+	return result, err
 }
 
 type destinationConsumeResult struct {
