@@ -44,7 +44,10 @@ facts:
       port_name: control
       path: /v1/rooms
       expect_status: 200
-      timeout_seconds: 5
+      # Waiting-room lobby startup waits for the Helper engine to accept
+      # connections before the game listener opens (~7 s observed). The panel
+      # guard uses this window as its start/port-ownership deadline.
+      timeout_seconds: 20
       interval_seconds: 30
       retries: 3
   smoke:
