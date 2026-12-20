@@ -43,6 +43,11 @@ const (
 	CHAT_RECEIVE PacketType = 140
 	CHAT         PacketType = 141
 
+	// Server -> client extension (Game-Session-Extensions-v1).
+	// Negotiation is gated by the session_invitation_state_v1 capability; the
+	// capability name, not the number alone, is the compatibility contract.
+	PACKET_SESSION_INVITATION_STATE PacketType = 3998
+
 	// Net Status
 	PACKET_DOWNLOAD_PENDING PacketType = 4
 	KICK                    PacketType = 150
@@ -102,6 +107,7 @@ var nameByType = map[PacketType]string{
 	PACKET_FORWARD_CLIENT_FROM: "PACKET_FORWARD_CLIENT_FROM", PACKET_FORWARD_CLIENT_TO: "PACKET_FORWARD_CLIENT_TO",
 	PACKET_FORWARD_CLIENT_TO_REPEATED: "PACKET_FORWARD_CLIENT_TO_REPEATED", PACKET_RECONNECT_TO: "PACKET_RECONNECT_TO",
 	EMPTYP_ACKAGE: "EMPTYP_ACKAGE", NOT_RESOLVED: "NOT_RESOLVED", INSTANCE: "INSTANCE",
+	PACKET_SESSION_INVITATION_STATE: "PACKET_SESSION_INVITATION_STATE",
 }
 
 func (p PacketType) TypeInt() int { return int(p) }

@@ -97,7 +97,7 @@ func SelectRole(cfg bean.CoreConfig) string {
 	switch strings.TrimSpace(cfg.RoomRole) {
 	case RoleOrdinary:
 		return RoleOrdinary
-	case RoleWaitingRoomHost:
+	case RoleWaitingRoomHost, "waiting_room":
 		return RoleWaitingRoomHost
 	}
 	if cfg.CascadeHostedCreatorID != "" || cfg.CascadeHostedCompetition != nil {
@@ -181,6 +181,9 @@ func (m *Manager) Configure(role string, actor Actor) {
 	defer m.mu.Unlock()
 	m.required = role == RoleWaitingRoomHost
 	if !m.required {
+		if m.actor != nil {
+			m.cancelPendingLocked(m.actor.Generation)
+		}
 		m.actor = nil
 		m.applied = false
 		m.pending = make(map[string]pendingAction)
@@ -287,6 +290,14 @@ func (m *Manager) MarkApplied(generation string, nativeRow bool) bool {
 	m.actor.NativeRow = nativeRow
 	m.applied = true
 	return true
+}
+
+// HelperReported reports whether the Helper confirmed the waiting-room
+// presentation for the active generation.
+func (m *Manager) HelperReported() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.actor != nil && m.applied
 }
 
 // MarkUnavailable records that the Helper cannot present this waiting room.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/CoreMatch/Avalon/internal/game/external"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/invitation"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
@@ -26,6 +27,7 @@ type capabilityReporter interface {
 // capability or mismatched generation marks the waiting room unready instead
 // of admitting humans to a broken lobby.
 func ApplyWaitingRoomHost() error {
+	defer syncInvitationSystemHost()
 	actor, ok := waitingroom.Current()
 	if !ok {
 		return nil
@@ -90,6 +92,27 @@ func handleWaitingHostEvent(ev *external.EventMessage) {
 		return
 	}
 	waitingroom.Default().MarkApplied(payload.Generation, payload.NativeRow)
+	syncInvitationSystemHost()
+}
+
+// syncInvitationSystemHost publishes the waiting-room presentation metadata to
+// the local invitation display state. It omits system_host until the Helper
+// reports the active generation.
+func syncInvitationSystemHost() {
+	if !waitingroom.Required() {
+		invitation.Default().SetSystemHost(nil)
+		return
+	}
+	actor, ok := waitingroom.Current()
+	if !ok || !waitingroom.Default().HelperReported() {
+		invitation.Default().SetSystemHost(nil)
+		return
+	}
+	invitation.Default().SetSystemHost(&invitation.SystemHost{
+		WaitingRoom: true,
+		NativeRow:   actor.NativeRow,
+		Label:       actor.Label,
+	})
 }
 
 // waitingRoomQuickAction consumes stock native room controls in the waiting

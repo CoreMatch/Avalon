@@ -69,6 +69,7 @@ func AttachBackend(b *external.Backend) {
 		HelperExit: func(gen uint64) {
 			log.Errorf("[GameServer]", "helper generation {0} exited, dropping all game connections", gen)
 			waitingroom.Default().MarkUnavailable("")
+			syncInvitationSystemHost()
 			disconnectAll()
 		},
 		// 新一代 helper 就绪: 在新一代上重建房间. 旧一代承载的房间随进程
@@ -223,6 +224,13 @@ func routePacket(m *external.PacketMessage) {
 		return
 	}
 	pkt := packet.NewPacketFromInt(m.PType, data)
+	if m.PType == int(packettype.PACKET_SESSION_INVITATION_STATE) {
+		// Extension bytes only reach a peer that negotiated the capability;
+		// Avalon is the sole authoritative producer of invitation state.
+		if !g.invitationEnabled() {
+			return
+		}
+	}
 	if m.PType == int(packettype.START_GAME) {
 		routeStartGame(g, pkt, data)
 		return

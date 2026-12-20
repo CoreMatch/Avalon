@@ -101,6 +101,12 @@ type GameVersionServer struct {
 	mapStreamDelivered bool
 	mapStreamSize      int64
 	startAccepted      bool
+
+	invitationMu          sync.Mutex
+	invitationNegotiated  bool
+	invitationNonce       string
+	invitationSubscribed  bool
+	invitationUnsubscribe func()
 }
 
 // NewGameVersionServer 对应 GameVersionServer(playerConnectX) + getTypeConnect 里的登记动作
@@ -281,6 +287,7 @@ func (g *GameVersionServer) Disconnect() {
 
 	// 协议 v4: 断连前做地图分发失败分类 (只读, 不影响后续清理顺序)
 	g.classifyMapDeliveryOnClose()
+	g.unsubscribeInvitation()
 
 	connections.remove(g.connID)
 
@@ -325,6 +332,21 @@ func (g *GameVersionServer) ReceivePacket(p *packet.Packet) {
 		return
 	}
 	switch packettype.PacketType(p.Type.TypeInt()) {
+	case packettype.PACKET_SESSION_INVITATION_STATE:
+		// Server-to-client only; drop any inbound extension bytes.
+		return
+	case packettype.PACKET_RECONNECT_TO:
+		if ch := g.ConnectionAgreement.Channel; ch != nil && ch.DirectGyllir {
+			// Standalone advertises no transfer ports and has no authorized
+			// reconnect ticket. Never forward an unverified reconnect packet.
+			_ = g.SendKick("Reconnect is unavailable on this entry.")
+			g.Disconnect()
+			return
+		}
+	case packettype.PREREGISTER_INFO_RECEIVE:
+		if !g.handlePreregisterQuery(p) {
+			return
+		}
 	case packettype.ACCEPT_START_GAME, packettype.TICK, packettype.GAMECOMMAND_RECEIVE:
 		g.noteStartAccepted()
 	case packettype.REGISTER_PLAYER:
@@ -440,6 +462,7 @@ func (g *GameVersionServer) publishBattleroomAdmission() {
 		}
 		return
 	}
+	g.subscribeInvitation()
 	if g.standaloneAccountService() != nil {
 		go func() { _ = g.SendSystemMessage("Use /login to sign in or /claim to create an account.") }()
 	} else if g.hasDirectIdentity() || global.Config.DirectChatSignInURL == "" {
