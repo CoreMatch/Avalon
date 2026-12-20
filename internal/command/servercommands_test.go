@@ -1,6 +1,7 @@
 package command
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -10,7 +11,9 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // setupServerCommands 构造带房间与玩家的服务端命令环境
@@ -306,5 +309,77 @@ func TestServerNotPortable(t *testing.T) {
 		if !strings.Contains(rec.text(), notPortable) {
 			t.Fatalf("命令 %q 应报告不可用: %q", c, rec.text())
 		}
+	}
+}
+
+func setupWaitingRoomCommands(t *testing.T, players int) (*cmd.Handler, *recorder, *room.ServerRoom, []*player.Player) {
+	t.Helper()
+	h, rec, r, ps := setupServerCommands(t, players)
+	oldWaiting, oldModeration := waitingroom.Default(), moderation.Default()
+	manager := waitingroom.NewManager()
+	generation := waitingroom.NewGeneration(r.RoomID, r.CreatedAt)
+	r.RoomGeneration = generation
+	manager.Configure(waitingroom.RoleWaitingRoomHost,
+		waitingroom.NewActor(waitingroom.RoleWaitingRoomHost, r.RoomID, generation, waitingroom.DefaultLabelEN))
+	waitingroom.SetDefault(manager)
+	moderation.SetDefault(moderation.NewManager())
+	t.Cleanup(func() {
+		waitingroom.SetDefault(oldWaiting)
+		moderation.SetDefault(oldModeration)
+	})
+	return h, rec, r, ps
+}
+
+// TestServerAuditRestrictedAndListsRecords verifies the server-only audit
+// command reads the same correlated record written by a console moderation
+// action, including the real initiator and the system-host executor.
+func TestServerAuditRestrictedAndListsRecords(t *testing.T) {
+	h, rec, _, ps := setupWaitingRoomCommands(t, 1)
+	ps[0].SetCon(&clientConn{})
+
+	h.HandleMessageWith("kick 1 30", nil)
+	rec.lines = nil
+	h.HandleMessage("audit")
+	line := rec.text()
+	if !strings.Contains(line, `"authority":"console"`) ||
+		!strings.Contains(line, `"initiator":{"ID":"console","Name":"console","Authority":"console","Authenticated":true}`) ||
+		!strings.Contains(line, `"executorName":"System host"`) ||
+		!strings.Contains(line, `"executorRole":"waiting_room_host"`) ||
+		!strings.Contains(line, `"target":{"ID":"`+ps[0].ConnectHexID()+`"`) ||
+		!strings.Contains(line, `"result":"applied"`) {
+		t.Fatalf("audit output missing correlated record: %q", line)
+	}
+	var records []moderation.Record
+	if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &records); err != nil {
+		t.Fatalf("audit output is not a JSON record list: %v (%q)", err, line)
+	}
+	if len(records) != 1 {
+		t.Fatalf("audit record count = %d, want 1", len(records))
+	}
+}
+
+// TestServerUnbanOfflineByUUID verifies that a banned player who can no longer
+// reconnect can be reversed through the same system-host audit path.
+func TestServerUnbanOfflineByUUID(t *testing.T) {
+	h, _, _, _ := setupWaitingRoomCommands(t, 0)
+	const rawID = "0123456789abcdef0123456789abcdef"
+	global.Core.Admin.BanUUID(rawID)
+
+	h.HandleMessageWith("unban 01234567-89ab-cdef-0123-456789abcdef", nil)
+	if global.Core.Admin.IsUUIDBanned(rawID) {
+		t.Fatal("offline UUID ban was not reversed")
+	}
+	reader, err := moderation.NewReader("console")
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := moderation.Default().Audit(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Sanction != moderation.SanctionUnban ||
+		records[0].Target.ID != rawID || !records[0].Target.Offline ||
+		records[0].Authority != moderation.AuthorityConsole || records[0].Result != moderation.OutcomeApplied {
+		t.Fatalf("offline unban audit = %#v", records)
 	}
 }

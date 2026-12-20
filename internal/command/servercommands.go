@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -47,6 +48,37 @@ func moderateWaitingRoom(sanction moderation.Sanction, target *player.Player, du
 	}
 	_, _ = moderation.Default().Execute(context.Background(), req)
 	return true
+}
+
+// normalizeModerationID accepts the 32-hex engine identity used by the
+// waiting room and the conventional hyphenated UUID spelling. It is only used
+// for stored-ban reversals, never for a live player position.
+func normalizeModerationID(value string) (string, bool) {
+	id := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), "-", ""))
+	if len(id) != 32 {
+		return "", false
+	}
+	for _, r := range id {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return "", false
+		}
+	}
+	return id, true
+}
+
+// moderateWaitingRoomID routes an offline reversal through the same system
+// host actor and restricted audit trail as online management actions.
+func moderateWaitingRoomID(sanction moderation.Sanction, targetID string, reason string) error {
+	req := moderation.Request{
+		Initiator: consoleInitiator(),
+		Sanction:  sanction,
+		Scope:     moderation.ScopeLocal,
+		Reason:    reason,
+		Allowed:   true,
+		Target:    moderation.Target{ID: targetID, Offline: true},
+	}
+	_, err := moderation.Default().Execute(context.Background(), req)
+	return err
 }
 
 // notPortable 对应"依赖游戏内核 (引擎) 且当前 helper 协议无对应操作"的命令的统一回复.
@@ -171,6 +203,28 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 		}
 	})
 
+	// Restricted operator read path for the waiting-room moderation audit.
+	// This command is server-only; the reader enforces the operator role
+	// independently of the command transport.
+	h.Register("audit", "serverCommands.audit", func(_ []string, _ any) {
+		reader, err := moderation.NewReader("console")
+		if err != nil {
+			d.print("Audit denied")
+			return
+		}
+		records, err := moderation.Default().Audit(reader)
+		if err != nil {
+			d.printf("Audit failed: {0}", err)
+			return
+		}
+		encoded, err := json.Marshal(records)
+		if err != nil {
+			d.printf("Audit failed: {0}", err)
+			return
+		}
+		d.print(string(encoded))
+	})
+
 	h.RegisterWith("ban", "<PlayerPositionNoAI>", "serverCommands.ban", func(arg []string, _ any) {
 		if d.Session == nil {
 			return
@@ -206,8 +260,25 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 	// 有意修正（作者已批准，2026-11-04）: 上游 unban 与 ban 一样 fire PlayerBanEvent
 	// (ServerCommands.kt:131-135, 上游笔误). 按作者决定改为真正的解封语义:
 	// 触发 PlayerUnBanEvent, 由房间默认监听清除封禁记录 (DECISIONS D-10).
-	h.RegisterWith("unban", "<PlayerPositionNoAI>", "serverCommands.ban", func(arg []string, _ any) {
+	h.RegisterWith("unban", "<PlayerPositionNoAI|UUID>", "serverCommands.ban", func(arg []string, _ any) {
 		if d.Session == nil {
+			return
+		}
+		if id, ok := normalizeModerationID(arg[0]); ok {
+			if waitingroom.IsWaitingRoom() {
+				if err := moderateWaitingRoomID(moderation.SanctionUnban, id, tr("unban.yes", id)); err != nil {
+					d.printf("Unban failed: {0}", err)
+					return
+				}
+				d.printf("Player: {0} has been removed from the blacklist", id)
+				return
+			}
+			if global.Core != nil && global.Core.Admin != nil && global.Core.Admin.IsUUIDBanned(id) {
+				global.Core.Admin.UnBanUUID(id)
+				d.printf("Player: {0} has been removed from the blacklist", id)
+				return
+			}
+			d.print("No stored ban matches the target")
 			return
 		}
 		if p := playerPosition(d.Session, arg[0], d.print); p != nil {

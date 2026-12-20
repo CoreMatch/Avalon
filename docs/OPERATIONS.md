@@ -310,3 +310,14 @@ WAL）：`data/plugins/outbox/`。竞赛托管子进程的 WAL 与操作回执�
 父进程没装配插件运行时（日志 `no plugin runtime, hosted outbox reclaim deferred`），
 或配置里已删掉/禁用了对应插件（日志 `no enabled plugin owns hosted WAL`）——
 记录不会自动丢，但也没人投递，要么把插件配回来要么人工处置。
+
+### 4.4 等待室管理审计与离线解封
+
+等待室中的踢出、封禁、解封、禁言和房间级管理动作都会写入受限制的
+`internal/moderation` 审计记录，包含真实发起者、系统主机执行者、权限来源、
+目标、结果和错误。控制台/管理 API 运行服务器命令 `audit` 可读取 JSON
+审计记录；玩家聊天命令不会注册该命令。
+
+被封禁的玩家断开后无法再用位置或名字定位，控制台执行
+`unban <32-hex-id>`（也接受带连字符的 UUID）会通过同一系统主机和审计路径
+解除已保存的 UUID 封禁。在线玩家仍可使用原有的 `unban <position>`。
