@@ -35,9 +35,10 @@ func (b *Backend) Start(cfg game.MatchConfig) error {
 
 	if room != cfg.RoomID {
 		if _, err := b.Request(&Request{
-			Op:        OpRoomCreate,
-			Room:      cfg.RoomID,
-			MaxPlayer: cfg.MaxPlayer,
+			Op:         OpRoomCreate,
+			Room:       cfg.RoomID,
+			Generation: cfg.Generation,
+			MaxPlayer:  cfg.MaxPlayer,
 		}); err != nil {
 			return err
 		}
@@ -94,7 +95,7 @@ func mapSizePtr(cfg game.MatchConfig) *int64 {
 // 触发, 崩溃恢复不自动开局.
 //
 // 同一世代已持有该房间时直接返回 (协议侧 room.create 本身也幂等).
-func (b *Backend) RecreateRoom(roomID string, maxPlayer int) error {
+func (b *Backend) RecreateRoom(roomID string, maxPlayer int, generation string) error {
 	if roomID == "" {
 		return errors.New("external: empty room id")
 	}
@@ -105,9 +106,10 @@ func (b *Backend) RecreateRoom(roomID string, maxPlayer int) error {
 		return err
 	}
 	if _, err := b.Request(&Request{
-		Op:        OpRoomCreate,
-		Room:      roomID,
-		MaxPlayer: maxPlayer,
+		Op:         OpRoomCreate,
+		Room:       roomID,
+		Generation: generation,
+		MaxPlayer:  maxPlayer,
 	}); err != nil {
 		return err
 	}

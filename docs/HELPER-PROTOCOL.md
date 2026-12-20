@@ -1,13 +1,13 @@
-# Avalon Helper Protocol v4
+# Avalon Helper Protocol v5
 
 Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通信协议。
 
 - **权威实现**：`internal/game/external/protocol.go`（Go 侧编解码与校验）。本文档与之
   一一对应；若两者不一致，以 `protocol.go` 为准。
 - **helper 侧参考实现**：Avalon-Helper 仓库（SamuelCheston/Avalon-Helper）`Helper/` 模块（`HelperMain.kt` 协议主循环 +
-  `GoBridge.kt` 引擎桥接，处理 v4 请求与扩展操作）。构建与部署见
+  `GoBridge.kt` 引擎桥接，处理 v5 请求与扩展操作）。构建与部署见
   `README.md`「安装并接入外部游戏内核」。
-- **协议版本**：`ProtocolVersion = 4`。握手时版本不一致直接失败，不做尽力兼容。
+- **协议版本**：`ProtocolVersion = 5`。握手时版本不一致直接失败，不做尽力兼容。
   升级协议时递增该值。
 
 ---
@@ -34,17 +34,20 @@ Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通�
 ### Go -> helper（请求）
 
 ```json
-{"v":4,"id":1,"gen":1,"op":"room.start","room":"r1","map":"...","mapPlayer":"...","maxPlayer":10}
+{"v":5,"id":1,"gen":1,"op":"room.start","room":"r1","map":"...","mapPlayer":"...","maxPlayer":10}
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `v` | 协议版本，恒为 4 |
+| `v` | 协议版本，恒为 5 |
 | `id` | 请求序号，Go 侧单调递增，与应答的 `id` 对齐（必须为正） |
 | `gen` | 世代号（必须非 0） |
 | `op` | 操作名，见下表 |
 | `room` | 房间 ID（`room.*`/`conn.*` 必填） |
 | `conn` | 连接 ID，房间内唯一（`conn.*` 必填） |
+| `capabilities` | 仅 `hello`（v5）：Go 侧宣告的能力列表；当前为 `waiting_room_host_v1` |
+| `generation` | 房间世代（v5）：`room.create` 与 `room.waitingHost` 携带；helper 记录并在 `room.waitingHost` 校验一致 |
+| `role` / `label` | 仅 `room.waitingHost`（v5）：`waiting_room_host` 或 `ordinary`，以及已按原生 roster 转义的本地化标签 |
 | `map` / `mapPlayer` / `maxPlayer` | `room.start` 的开局参数 |
 | `mapType` / `mapFile` | `room.start` 可选（v3 新增）：`mapType` 取 `CustomMap`/`SavedGames`，缺省即默认地图；`mapFile` 为非默认地图的文件名（含后缀，如 `MyMap.tmx`）。文件由 Go 侧在开局前保证已落盘（zip 地图先解包），helper 按 `/SD/rusted_warfare_maps/<mapFile>` 交给引擎装载 |
 | `mapSha256` / `mapSize` | `room.start` 必带（v4 新增，仅非默认地图）：地图内容清单。引擎开局会把该文件随 START_GAME 流送给客户端（官方内置通道），helper 在交给引擎前按清单复核盘上字节：缺失应答 `map file missing: <file>`，大小/哈希不符应答 `map content mismatch: <file> (...)`。同名不同内容不当作已有。Go 侧在发送前校验非默认地图必带清单（`validateRequest`） |
@@ -52,13 +55,13 @@ Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通�
 
 ### helper -> Go（应答 / 主动消息）
 
-所有消息共有判别头 `{"v":4,"type":"...","gen":N}`，按 `type` 分发：
+所有消息共有判别头 `{"v":5,"type":"...","gen":N}`，按 `type` 分发：
 
 ```json
-{"v":4,"type":"response","gen":1,"id":1,"ok":true,"running":true,"players":3,"rooms":1}
-{"v":4,"type":"packet","gen":1,"room":"r1","conn":"c1","ptype":115,"data":"<base64>"}
-{"v":4,"type":"event","gen":1,"event":"player.join","room":"r1","conn":"c1","data":{...}}
-{"v":4,"type":"fatal","gen":1,"error":"...","room":"r1"}
+{"v":5,"type":"response","gen":1,"id":1,"ok":true,"running":true,"players":3,"rooms":1}
+{"v":5,"type":"packet","gen":1,"room":"r1","conn":"c1","ptype":115,"data":"<base64>"}
+{"v":5,"type":"event","gen":1,"event":"player.join","room":"r1","conn":"c1","data":{...}}
+{"v":5,"type":"fatal","gen":1,"error":"...","room":"r1"}
 ```
 
 | type | 说明 |
@@ -68,7 +71,7 @@ Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通�
 | `event` | 玩家/房间事件（`event`/`room` 必填，玩家级事件还需 `conn`） |
 | `fatal` | helper 或其子进程的致命错误（`error` 必填） |
 
-`response` 的扩展字段按操作有效：`running`/`players` 仅 `room.status`，`rooms` 仅 `hello`。
+`response` 的扩展字段按操作有效：`running`/`players` 仅 `room.status`，`rooms` 与 `capabilities` 仅 `hello`，`native_row` 仅 `room.waitingHost`。
 
 ---
 
@@ -76,12 +79,13 @@ Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通�
 
 | op | 必填字段 | 语义 |
 | --- | --- | --- |
-| `hello` | （无 room/conn） | 握手：校验版本，返回状态（`rooms`=当前房间数） |
-| `room.create` | room | 创建房间。**幂等**：已存在则返回 OK 并保持原房间 |
+| `hello` | （无 room/conn） | 握手：校验版本，返回状态（`rooms`=当前房间数）并宣告 `capabilities`；v5 至少包含 `waiting_room_host_v1` |
+| `room.create` | room（v5 另带 `generation`） | 创建房间。**幂等**：已存在则返回 OK 并保持原房间；房间或世代变化时清理旧 roster/呈现元数据 |
 | `room.destroy` | room | 销毁房间 |
 | `room.start` | room（+map/mapPlayer/maxPlayer；v3 起另可选 mapType/mapFile 选自定义地图；v4 起非默认地图必带 mapSha256/mapSize 清单） | 开局（对应 ServerRoom.roomStartGame） |
 | `room.stop` | room | 结束当前局（对应 ServerRoom.gr） |
 | `room.status` | room | 查询运行状态（`running`）与人数（`players`） |
+| `room.waitingHost` | room, role（`waiting_room_host` 时另需 generation, label） | v5：配置等待室系统主机呈现。`generation` 必须与 `room.create` 记录的世代一致，否则 `ok:false`；应答 `native_row` 报告当前原生 roster 是否含 synthetic 主机行。`ordinary` 清除呈现 |
 | `conn.open` | room, conn | 登记一条新客户端连接 |
 | `conn.close` | room, conn | 关闭一条客户端连接 |
 | `conn.packet` | room, conn, ptype（+data） | 把客户端游戏包转给引擎 |
@@ -105,6 +109,7 @@ Go 服务端与外部游戏内核（helper，一个 Java 进程）之间的通�
 | `command` | 是 | CommandPayload |
 | `room.started` | 否 | （无固定负载） |
 | `room.stopped` | 否 | （无固定负载） |
+| `waiting.host` | 否 | `WaitingHostPayload`：`{"role":"waiting_room_host","generation":"...","label":"...","native_row":true}`（v5） |
 
 ### PlayerProfile
 
@@ -122,6 +127,25 @@ v2-ext 扩展：`room.addai` 应答里的 AI 档案额外携带 **`position`** �
 ```
 
 ---
+
+## v5 变更：等待室系统主机
+
+v5 与 v4 的差异（握手严格版本匹配，不做尽力兼容；Avalon 与 helper 必须作为兼容集合一起升级）：
+
+1. 协议版本从 4 升到 5，`hello` 应答携带 `capabilities`；Go 侧发送
+   `"capabilities":["waiting_room_host_v1"]`，helper 至少宣告该能力。缺少能力或版本不匹配
+   时 Avalon 将等待室标为未就绪，不接纳人类玩家。
+2. `room.create` 可携带房间 `generation`；helper 记录并在 `room.waitingHost` 校验，
+   房间或世代变化时清除旧呈现状态。
+3. 新增操作 `room.waitingHost` 与事件 `waiting.host`。系统主机角色与人类管理员标记分离：
+   等待室中清除人类 `HOST` 标记，在 `TEAM_LIST` 真实槽位范围后追加 presentation-only 记录
+   （复用 100 槽上限内的空显示位，饱和时省略并报告 `native_row:false`），绝不创建引擎玩家或发送
+   become-server 包。禁用等待室 `room.start`、队伍操作与指向 synthetic 索引的操作。
+4. 房间状态 `TEAM_LIST` 写出保留接收方槽位、真实索引、压缩、版本字段与尾部房间设置；
+   `SERVER_INFO` 的 host panel grant 保持独立。
+
+回滚注意：v5 与 v4 不兼容。回滚时必须同时回退 Avalon 与 Avalon-Helper 到同一兼容集合，
+并先撤回受影响等待室的路由/发布能力；不要在等待室仍承载玩家时混用 v4 helper 与 v5 Avalon。
 
 ## 错误约定
 
@@ -152,18 +176,18 @@ v2-ext 扩展：`room.addai` 应答里的 AI 档案额外携带 **`position`** �
 
 ### 版本与向后兼容
 
-- **v2-ext** 是扩展组的沿用名称。当前连接采用 v4 信封、世代号和传输格式。
+- **v2-ext** 是扩展组的沿用名称。当前连接采用 v5 信封、世代号和传输格式。
   扩展包含五个操作名、两个请求字段（`position`、`settings`）与两个应答字段（`result`、`ai`）。
   （前四项为 D-9 扩展；`room.settings` 与 `ai` 应答字段为 Cascade 对接期补充，
   DECISIONS D-15/D-20。）
-- **已通过 v4 握手的 helper**收到无法提供的扩展操作时，应答：
+- **已通过 v5 握手的 helper**收到无法提供的扩展操作时，应答：
 
   ```json
-  {"v":4,"type":"response","gen":1,"id":1,"ok":false,"error":"unsupported"}
+  {"v":5,"type":"response","gen":1,"id":1,"ok":false,"error":"unsupported"}
   ```
 
   Go 侧把 `error:"unsupported"` 归一为 `game.ErrUnsupported` 并**降级为空操作、仅记日志**：
-  其余 v4 操作继续可用。
+  其余 v5 操作继续可用。
 - 未配置 helper 时，Go 侧根本不会发起这些操作（走既有降级路径：`ErrNotPortable` /
   空操作 + 日志），行为与扩展引入前一致。
 
@@ -188,7 +212,7 @@ v2-ext 扩展：`room.addai` 应答里的 AI 档案额外携带 **`position`** �
 | `position` | 仅 `room.removeplayer`：玩家在引擎内的位置（0 基整数）。以指针语义编码——`0` 必须原样上线，不得被当作缺省吞掉 |
 
 ```json
-{"v":4,"id":4,"gen":1,"op":"room.removeplayer","room":"r1","position":3}
+{"v":5,"id":4,"gen":1,"op":"room.removeplayer","room":"r1","position":3}
 ```
 
 | 字段 | 说明 |
@@ -209,7 +233,7 @@ v2-ext 扩展：`room.addai` 应答里的 AI 档案额外携带 **`position`** �
 | `maxUnits` | int | `maxUnit` | 原样写入 |
 
 ```json
-{"v":4,"id":5,"gen":1,"op":"room.settings","room":"r1","settings":{"credits":5000,"fog":1,"disableNuke":true}}
+{"v":5,"id":5,"gen":1,"op":"room.settings","room":"r1","settings":{"credits":5000,"fog":1,"disableNuke":true}}
 ```
 
 ### 应答字段扩展：`ai`
@@ -218,7 +242,7 @@ v2-ext 扩展：`room.addai` 应答里的 AI 档案额外携带 **`position`** �
 DECISIONS D-9）：`knowledge/0001-ai-behavior-runs-in-the-jvm-engine.md`。
 
 ```json
-{"v":4,"type":"response","gen":1,"id":3,"ok":true,"ai":{
+{"v":5,"type":"response","gen":1,"id":3,"ok":true,"ai":{
   "id":"AI-zIp74I0J","name":"AI-Hard","team":0,"ready":true,
   "host":false,"bot":true,"spectator":false,"position":0}}
 ```
@@ -234,7 +258,7 @@ DECISIONS D-9）：`knowledge/0001-ai-behavior-runs-in-the-jvm-engine.md`。
 仅 `game.result` 有效。**字段与上游 `getGameOverData()` 返回的 `GameOverData` 一一对应**：
 
 ```json
-{"v":4,"type":"response","gen":1,"id":5,"ok":true,"result":{
+{"v":5,"type":"response","gen":1,"id":5,"ok":true,"result":{
   "gameTime":600,
   "allPlayerList":["alice","bob"],
   "winPlayerList":["alice"],

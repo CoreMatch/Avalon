@@ -277,9 +277,16 @@ func (p *Player) SendPopUps(msg string, run func(string)) error {
 // time 为踢出时长 (秒); 0 表示只踢不禁止重进. 上游 con 为 nil 时直接返回.
 // AiPlayer 的"先自移除"覆盖语义经 RemoveOnKick 钩子表达 (见字段注释).
 func (p *Player) KickPlayer(text string, timeSec int) {
+	_ = p.KickWithError(text, timeSec)
+}
+
+// KickWithError performs the same kick as KickPlayer and reports whether the
+// native kick packet was delivered. Moderation uses it to avoid announcing an
+// unconfirmed disconnect.
+func (p *Player) KickWithError(text string, timeSec int) error {
 	con := p.Con()
 	if con == nil {
-		return
+		return ErrPlayerNotBound
 	}
 	if p.RemoveOnKick != nil {
 		p.RemoveOnKick()
@@ -287,12 +294,14 @@ func (p *Player) KickPlayer(text string, timeSec int) {
 	p.mu.Lock()
 	p.KickTime = timeutil.GetTimeFutureMillis(int64(timeSec) * 1000)
 	p.mu.Unlock()
-	if err := con.SendKick(text); err != nil {
+	err := con.SendKick(text)
+	if err != nil {
 		log.Errorf("[Player]", "kick send: {0}", err)
 	}
 	if OnKicked != nil {
 		OnKicked(p, text, timeSec)
 	}
+	return err
 }
 
 // GetInput 对应 getinput(input, params)

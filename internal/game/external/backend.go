@@ -95,6 +95,8 @@ type session struct {
 	proc process
 	// gen 这一代的世代号
 	gen uint64
+	// capabilities hello 协商的 helper 能力 (v5)
+	capabilities []string
 
 	// protoErr 这一代遇到的第一条协议错误
 	//
@@ -351,7 +353,10 @@ func (b *Backend) startLocked() (uint64, error) {
 
 	// 握手: 让"java 不存在 / jar 不存在 / 类路径错"在第一秒就暴露出来,
 	// 而不是等到第一次开局才以一个奇怪的 EOF 出现.
-	resp, err := b.doRequest(s, &Request{Op: OpHello}, b.cfg.HelloTimeout)
+	resp, err := b.doRequest(s, &Request{
+		Op:           OpHello,
+		Capabilities: []string{CapabilityWaitingRoomHostV1},
+	}, b.cfg.HelloTimeout)
 	if err != nil {
 		b.terminate(s)
 		return 0, err
@@ -360,8 +365,31 @@ func (b *Backend) startLocked() (uint64, error) {
 		b.terminate(s)
 		return 0, errorf(resp)
 	}
+	b.mu.Lock()
+	s.capabilities = append([]string(nil), resp.Capabilities...)
+	b.mu.Unlock()
 
 	return s.gen, nil
+}
+
+// Capabilities 返回当前 helper 协商到的能力列表 (空表示未协商/无 helper).
+func (b *Backend) Capabilities() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.session == nil {
+		return nil
+	}
+	return append([]string(nil), b.session.capabilities...)
+}
+
+// HasCapability 报告当前 helper 是否协商了指定能力.
+func (b *Backend) HasCapability(name string) bool {
+	for _, capability := range b.Capabilities() {
+		if capability == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Request 发起一次"请求-应答"操作
@@ -618,7 +646,7 @@ func (b *Backend) deliverFatal(s *session, fatal *FatalMessage) {
 func knownEvent(name string) bool {
 	switch name {
 	case EventPlayerJoin, EventPlayerLeave, EventPlayerUpdate,
-		EventChat, EventCommand, EventRoomStarted, EventRoomStopped:
+		EventChat, EventCommand, EventRoomStarted, EventRoomStopped, EventWaitingHost:
 		return true
 	}
 	return false

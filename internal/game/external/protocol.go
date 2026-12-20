@@ -38,16 +38,25 @@ import (
 //   - 版本闸门同 v3: 握手不一致直接失败, 不做静默降级 —— 旧 helper
 //     收不到清单字段会把带哈希校验的请求当普通请求处理, 必须显式拒绝.
 //
+// v5 相对 v4 的变化 (等待室系统主机, Game-Session-Extensions-v1):
+//   - hello 协商 capabilities; helper 宣告 waiting_room_host_v1.
+//   - room.create 携带房间世代 generation; helper 按世代匹配等待室配置.
+//   - 新增操作 room.waitingHost: 由 Avalon 显式下发 role/generation/label,
+//     helper 在匹配世代时生成 waiting-state TEAM_LIST 的 synthetic 主机行,
+//     并在应答 native_row 与 waiting.host 事件中报告原生行是否存在.
+//   - 严格版本闸门: 旧 v4 helper 握手直接失败, Avalon 与 helper 必须作为
+//     兼容集合一起升级.
+//
 // 线格式: 每行一条 JSON, LF 结尾, UTF-8.
 //
 //	Go -> helper (请求):
-//	  {"v":4,"id":1,"op":"room.start","room":"r1","map":"...","gen":1}
+//	  {"v":5,"id":1,"op":"room.start","room":"r1","map":"...","gen":1}
 //
 //	helper -> Go (应答/主动消息):
-//	  {"v":4,"type":"response","id":1,"ok":true,"running":true,"players":3,"gen":1}
-//	  {"v":4,"type":"packet","room":"r1","conn":"c1","ptype":115,"data":"<base64>","gen":1}
-//	  {"v":4,"type":"event","event":"chat","room":"r1","data":{...},"gen":1}
-//	  {"v":4,"type":"fatal","error":"...","gen":1}
+//	  {"v":5,"type":"response","id":1,"ok":true,"running":true,"players":3,"gen":1}
+//	  {"v":5,"type":"packet","room":"r1","conn":"c1","ptype":115,"data":"<base64>","gen":1}
+//	  {"v":5,"type":"event","event":"chat","room":"r1","data":{...},"gen":1}
+//	  {"v":5,"type":"fatal","error":"...","gen":1}
 //
 // 包负载编码: 标准 Base64 (RFC 4648, 带填充), 与 java.util.Base64.getEncoder() 一致.
 //
@@ -57,7 +66,16 @@ import (
 //	helper 在握手 (hello) 时学到自己的世代号, 此后每一条消息都回带它.
 //	Go 侧收到世代号不等于当前世代的消息一律丢弃 —— 上一代 helper 在管道里
 //	迟到的包如果混进来, 会被发给新一轮对局的客户端, 表现为"客户端莫名乱动".
-const ProtocolVersion = 4
+const ProtocolVersion = 5
+
+// CapabilityWaitingRoomHostV1 是 v5 握手的等待室系统主机呈现能力.
+const CapabilityWaitingRoomHostV1 = "waiting_room_host_v1"
+
+// 等待室 host 角色 (room.waitingHost 的 role 字段).
+const (
+	RoleWaitingRoomHost = "waiting_room_host"
+	RoleOrdinary        = "ordinary"
+)
 
 // 消息类型 (helper -> Go)
 const (
@@ -96,6 +114,8 @@ const (
 	// OpConnRemoteHost projects the room host grant into the native UI.
 	OpConnRemoteHost = "conn.remoteHost"
 	OpConnHostedSeat = "conn.hostedSeat"
+	// OpRoomWaitingHost 配置等待室系统主机呈现 (v5): role/generation/label.
+	OpRoomWaitingHost = "room.waitingHost"
 	// OpConnPacket 把客户端发来的游戏包转给游戏引擎
 	OpConnPacket = "conn.packet"
 )
@@ -149,6 +169,8 @@ const (
 	EventRoomStarted = "room.started"
 	// EventRoomStopped 房间结束本局
 	EventRoomStopped = "room.stopped"
+	// EventWaitingHost 等待室系统主机呈现状态 (v5, data 为 WaitingHostPayload)
+	EventWaitingHost = "waiting.host"
 )
 
 // 协议层错误
@@ -182,6 +204,14 @@ type Request struct {
 	Conn string      `json:"conn,omitempty"`
 	Host *bool       `json:"host,omitempty"`
 	Seat *HostedSeat `json:"seat,omitempty"`
+
+	// Capabilities hello 协商的能力列表 (v5)
+	Capabilities []string `json:"capabilities,omitempty"`
+	// Generation 房间世代 (v5, room.create / room.waitingHost)
+	Generation string `json:"generation,omitempty"`
+	// Role / Label 等待室系统主机配置 (v5, room.waitingHost)
+	Role  string `json:"role,omitempty"`
+	Label string `json:"label,omitempty"`
 
 	// Map 对应 MatchConfig.MapName
 	Map string `json:"map,omitempty"`
@@ -279,6 +309,19 @@ type Response struct {
 	// Go 侧据此登记入房 (DECISIONS D-9). 不走 player.join 事件: 引擎只为
 	// 真实连接触发 PlayerJoinEvent, AI 没有对应事件可搭.
 	AI *PlayerProfile `json:"ai,omitempty"`
+
+	// Capabilities 仅 hello 有效 (v5): helper 支持的能力列表
+	Capabilities []string `json:"capabilities,omitempty"`
+	// NativeRow 仅 room.waitingHost 有效 (v5): 当前 TEAM_LIST 是否含原生主机行
+	NativeRow *bool `json:"native_row,omitempty"`
+}
+
+// WaitingHostPayload 是 EventWaitingHost 的负载 (v5).
+type WaitingHostPayload struct {
+	Role       string `json:"role"`
+	Generation string `json:"generation"`
+	Label      string `json:"label"`
+	NativeRow  bool   `json:"native_row"`
 }
 
 // GameResult 是 game.result 应答的结算数据负载 (v2-ext).
@@ -486,6 +529,20 @@ func validateRequest(req *Request) error {
 			return fmt.Errorf("%w: %s requires room and settings", ErrProtocol, req.Op)
 		}
 		return nil
+	case OpRoomWaitingHost:
+		if req.Room == "" {
+			return fmt.Errorf("%w: %s without room", ErrProtocol, req.Op)
+		}
+		switch req.Role {
+		case RoleWaitingRoomHost:
+			if req.Generation == "" || req.Label == "" {
+				return fmt.Errorf("%w: %s requires generation and label", ErrProtocol, req.Op)
+			}
+		case RoleOrdinary:
+		default:
+			return fmt.Errorf("%w: %s has invalid role %q", ErrProtocol, req.Op, req.Role)
+		}
+		return nil
 	case OpRoomRemovePlayer:
 		// v2-ext: room + position 缺一不可; 位置从 0 开始, 0 合法
 		if req.Room == "" {
@@ -618,6 +675,10 @@ func decodeMessage(line string) (any, error) {
 			if ev.Conn == "" {
 				return nil, fmt.Errorf("%w: %s event without conn: %q", ErrProtocol, ev.Event, line)
 			}
+		case EventWaitingHost:
+			if _, err := decodeWaitingHost(ev.Data); err != nil {
+				return nil, err
+			}
 		}
 		return &ev, nil
 	case MsgFatal:
@@ -671,6 +732,21 @@ func decodeCommand(raw json.RawMessage) (*CommandPayload, error) {
 		return nil, fmt.Errorf("%w: decode command: %v", ErrProtocol, err)
 	}
 	return &c, nil
+}
+
+// decodeWaitingHost 解析等待室系统主机呈现事件负载
+func decodeWaitingHost(raw json.RawMessage) (*WaitingHostPayload, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("%w: waiting.host event without payload", ErrProtocol)
+	}
+	var p WaitingHostPayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("%w: decode waiting.host: %v", ErrProtocol, err)
+	}
+	if p.Role != RoleWaitingRoomHost && p.Role != RoleOrdinary {
+		return nil, fmt.Errorf("%w: waiting.host has invalid role %q", ErrProtocol, p.Role)
+	}
+	return &p, nil
 }
 
 // encodeBase64 把游戏包负载编码成协议里的 Base64 字段

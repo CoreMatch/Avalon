@@ -103,6 +103,12 @@ type CoreConfig struct {
 	CascadeReportEndpoints bool `json:"cascadeReportEndpoints,omitempty"`
 	// CascadeHostedCreatorID identifies the creator in Cascade's bound identity.
 	CascadeHostedCreatorID string `json:"cascadeHostedCreatorId,omitempty"`
+	// RoomRole explicitly selects the room identity used for waiting-room
+	// behavior: "waiting_room" or "ordinary". Hosted children set ordinary so
+	// an inherited cascadeLobby flag cannot select the waiting-room actor.
+	RoomRole string `json:"roomRole,omitempty"`
+	// WaitingRoomHostLabel overrides the localized waiting-room host label.
+	WaitingRoomHostLabel string `json:"waitingRoomHostLabel,omitempty"`
 	// CascadeHostedCapacity enables the on-demand manager for this lobby.
 	CascadeHostedCapacity int `json:"cascadeHostedCapacity,omitempty"`
 	// CascadeBackendID 后端 ID: JWT 的 aud, health/rooms 应答的 backendId
@@ -307,6 +313,14 @@ func ValidateCoreConfig(c CoreConfig) error {
 	case "", "disabled", "code-only", "code-and-lobby":
 	default:
 		return fmt.Errorf("invalid cascadeRoomExternalAccess: %q", c.CascadeRoomExternalAccess)
+	}
+	switch c.RoomRole {
+	case "", "waiting_room", "ordinary":
+	default:
+		return fmt.Errorf("invalid roomRole: %q", c.RoomRole)
+	}
+	if c.RoomRole == "waiting_room" && (c.CascadeHostedCreatorID != "" || c.CascadeHostedCompetition != nil) {
+		return fmt.Errorf("roomRole waiting_room is not valid for a hosted room")
 	}
 	switch c.ClientStart {
 	case "", "allow", "deny":

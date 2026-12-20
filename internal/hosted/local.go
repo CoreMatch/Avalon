@@ -126,6 +126,7 @@ func (cfg LocalConfig) prepare(dir string, spec LaunchSpec) error {
 	core := bean.NewCoreConfig()
 	core.Port, core.UplistEnable = 0, false
 	core.CascadeEnable, core.CascadeLobby, core.CascadeHideRoom = true, true, true
+	core.RoomRole = "ordinary"
 	core.CascadeBackendID, core.CascadeRoomCode, core.CascadeHostedCreatorID = id, id, creatorID
 	core.CascadeGameBindIP, core.CascadeControlAddr = "127.0.0.1", "127.0.0.1:0"
 	core.CascadeReportEndpoints, core.CascadeTrustMode = true, "ip"

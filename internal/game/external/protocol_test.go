@@ -3,6 +3,7 @@ package external
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestRequestRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(line), &back); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if back != *req {
+	if !reflect.DeepEqual(back, *req) {
 		t.Fatalf("round trip = %+v, 期望 %+v", back, *req)
 	}
 }
@@ -125,6 +126,8 @@ func TestValidateRequest(t *testing.T) {
 		{"hosted host flag missing", &Request{V: ProtocolVersion, ID: 1, Op: OpConnRemoteHost, Gen: 1, Room: "r1", Conn: "c1"}, "requires room, conn and host"},
 		{"hosted seat change missing", &Request{V: ProtocolVersion, ID: 1, Op: OpConnHostedSeat, Gen: 1, Room: "r1", Conn: "c1", Seat: &HostedSeat{}}, "seat destination or team"},
 		{"hosted settings missing", &Request{V: ProtocolVersion, ID: 1, Op: OpRoomHostedSettings, Gen: 1, Room: "r1"}, "requires room and settings"},
+		{"waiting host missing generation", &Request{V: ProtocolVersion, ID: 1, Op: OpRoomWaitingHost, Gen: 1, Room: "r1", Role: RoleWaitingRoomHost, Label: "System host"}, "requires generation and label"},
+		{"waiting host bad role", &Request{V: ProtocolVersion, ID: 1, Op: OpRoomWaitingHost, Gen: 1, Room: "r1", Role: "admin", Generation: "g1", Label: "System host"}, "invalid role"},
 		{"未知 op", &Request{V: ProtocolVersion, ID: 1, Op: "room.teleport", Gen: 1}, "unknown op"},
 	}
 	for _, c := range cases {
@@ -145,6 +148,8 @@ func TestEncodeHostedRequests(t *testing.T) {
 		{Op: OpConnRemoteHost, Room: "r1", Conn: "c1", Host: new(true)},
 		{Op: OpConnHostedSeat, Room: "r1", Conn: "c1", Seat: &HostedSeat{Destination: new(0)}},
 		{Op: OpRoomHostedSettings, Room: "r1", Settings: &SettingsPayload{RevealedMap: new(false)}},
+		{Op: OpRoomWaitingHost, Room: "r1", Role: RoleWaitingRoomHost, Generation: "g1", Label: "System host"},
+		{Op: OpRoomWaitingHost, Room: "r1", Role: RoleOrdinary},
 	} {
 		req.V, req.ID, req.Gen = ProtocolVersion, 1, 1
 		if _, err := encodeRequest(&req); err != nil {
@@ -154,7 +159,7 @@ func TestEncodeHostedRequests(t *testing.T) {
 }
 
 func TestDecodeResponse(t *testing.T) {
-	resp, err := decodeResponse(`{"v":4,"type":"response","id":3,"gen":1,"ok":true,"running":true,"players":4}`)
+	resp, err := decodeResponse(`{"v":5,"type":"response","id":3,"gen":1,"ok":true,"running":true,"players":4}`)
 	if err != nil {
 		t.Fatalf("decodeResponse: %v", err)
 	}
@@ -166,10 +171,10 @@ func TestDecodeResponse(t *testing.T) {
 func TestDecodeResponseErrors(t *testing.T) {
 	cases := map[string]string{
 		"":                                      "empty line",
-		`{"v":4,"type":"response","id":1,"ok":`: "decode message",
+		`{"v":5,"type":"response","id":1,"ok":`: "decode message",
 		`{"v":99,"type":"response","id":1,"gen":1,"ok":true}`: "helper speaks protocol 99",
-		`{"v":4,"type":"response","id":1,"gen":0,"ok":true}`:  "without generation",
-		`{"v":4,"type":"response","id":0,"gen":1,"ok":true}`:  "without request id",
+		`{"v":5,"type":"response","id":1,"gen":0,"ok":true}`:  "without generation",
+		`{"v":5,"type":"response","id":0,"gen":1,"ok":true}`:  "without request id",
 	}
 	for line, want := range cases {
 		_, err := decodeResponse(line)
@@ -184,7 +189,7 @@ func TestDecodeResponseErrors(t *testing.T) {
 
 // TestDecodeUnknownMessageType 未知 type 是致命协议错误
 func TestDecodeUnknownMessageType(t *testing.T) {
-	_, err := decodeMessage(`{"v":4,"type":"whatever","gen":1}`)
+	_, err := decodeMessage(`{"v":5,"type":"whatever","gen":1}`)
 	if err == nil || !strings.Contains(err.Error(), "unknown message type") {
 		t.Fatalf("decodeMessage = %v, 期望未知类型错误", err)
 	}
@@ -192,7 +197,7 @@ func TestDecodeUnknownMessageType(t *testing.T) {
 
 // TestDecodePacketMessage 游戏包必须带房间/连接/类型
 func TestDecodePacketMessage(t *testing.T) {
-	pkt, err := decodeMessage(`{"v":4,"type":"packet","gen":1,"room":"r1","conn":"c1","ptype":115,"data":"AQID"}`)
+	pkt, err := decodeMessage(`{"v":5,"type":"packet","gen":1,"room":"r1","conn":"c1","ptype":115,"data":"AQID"}`)
 	if err != nil {
 		t.Fatalf("decodeMessage: %v", err)
 	}
@@ -205,9 +210,9 @@ func TestDecodePacketMessage(t *testing.T) {
 	}
 
 	for _, bad := range []string{
-		`{"v":4,"type":"packet","gen":1,"conn":"c1","ptype":1}`,
-		`{"v":4,"type":"packet","gen":1,"room":"r1","ptype":1}`,
-		`{"v":4,"type":"packet","gen":1,"room":"r1","conn":"c1"}`,
+		`{"v":5,"type":"packet","gen":1,"conn":"c1","ptype":1}`,
+		`{"v":5,"type":"packet","gen":1,"room":"r1","ptype":1}`,
+		`{"v":5,"type":"packet","gen":1,"room":"r1","conn":"c1"}`,
 	} {
 		if _, err := decodeMessage(bad); err == nil {
 			t.Errorf("decodeMessage(%q) 应报错", bad)
@@ -217,10 +222,10 @@ func TestDecodePacketMessage(t *testing.T) {
 
 // TestDecodeEventMessage 玩家级事件必须能定位到连接
 func TestDecodeEventMessage(t *testing.T) {
-	if _, err := decodeMessage(`{"v":4,"type":"event","gen":1,"event":"player.join","room":"r1"}`); err == nil {
+	if _, err := decodeMessage(`{"v":5,"type":"event","gen":1,"event":"player.join","room":"r1"}`); err == nil {
 		t.Fatal("player.join 缺少 conn 时应报错")
 	}
-	ev, err := decodeMessage(`{"v":4,"type":"event","gen":1,"event":"chat","room":"r1","conn":"c1","data":{"name":"n","text":"t"}}`)
+	ev, err := decodeMessage(`{"v":5,"type":"event","gen":1,"event":"chat","room":"r1","conn":"c1","data":{"name":"n","text":"t"}}`)
 	if err != nil {
 		t.Fatalf("decodeMessage: %v", err)
 	}
@@ -355,7 +360,7 @@ func TestEncodeRequestExtPosition(t *testing.T) {
 
 // TestDecodeResponseGameResult game.result 应答的 result 负载解码
 func TestDecodeResponseGameResult(t *testing.T) {
-	line := `{"v":4,"type":"response","id":9,"gen":1,"ok":true,"result":{"gameTime":600,"allPlayerList":["a","b"],"winPlayerList":["a"],"mapName":"m1","playerData":{"a":{"unitsKilled":1,"buildingsKilled":2,"experimentalsKilled":3,"unitsLost":4,"buildingsLost":5,"experimentalsLost":6}},"replayName":"rep1"}}`
+	line := `{"v":5,"type":"response","id":9,"gen":1,"ok":true,"result":{"gameTime":600,"allPlayerList":["a","b"],"winPlayerList":["a"],"mapName":"m1","playerData":{"a":{"unitsKilled":1,"buildingsKilled":2,"experimentalsKilled":3,"unitsLost":4,"buildingsLost":5,"experimentalsLost":6}},"replayName":"rep1"}}`
 	resp, err := decodeResponse(line)
 	if err != nil {
 		t.Fatalf("decodeResponse: %v", err)
@@ -384,7 +389,7 @@ func TestDecodeResponseGameResult(t *testing.T) {
 	}
 
 	// result 缺失 (尚未分出胜负) 时 Result 为 nil
-	resp, err = decodeResponse(`{"v":4,"type":"response","id":9,"gen":1,"ok":true}`)
+	resp, err = decodeResponse(`{"v":5,"type":"response","id":9,"gen":1,"ok":true}`)
 	if err != nil {
 		t.Fatalf("decodeResponse: %v", err)
 	}

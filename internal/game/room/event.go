@@ -18,6 +18,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/util/timeutil"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // tr 对应 Data.i18NBundle.getinput (房间层取词)
@@ -64,6 +65,11 @@ func (r *ServerRoom) registerDefaultEvents() {
 	event.Register(em, func(ev *event.PlayerJoinEvent) {
 		p := ev.Player
 
+		if waitingroom.LabelReserved(p.Name()) {
+			p.KickPlayer(p.GetInput("kick.reservedName"), 0)
+			return
+		}
+
 		restriction, info := PlayerJoinRestriction(p.ConnectHexID(), p.Name())
 		if restriction != "" {
 			p.KickPlayer(p.GetInput(restriction), 0)
@@ -78,7 +84,7 @@ func (r *ServerRoom) registerDefaultEvents() {
 
 		// 自动开局倒计时: 人数达标且没有挂着的 AutoStartTask 时启动
 		cfg := global.ConfigServer
-		if cfg.AutoStartMinPlayerSize != -1 &&
+		if !waitingroom.IsWaitingRoom() && cfg.AutoStartMinPlayerSize != -1 &&
 			r.PlayerManage.PlayerGroup.Size() >= cfg.AutoStartMinPlayerSize &&
 			!thread.ContainsTimeTask(thread.AutoStartTask) {
 			flagCount := 10
@@ -125,7 +131,7 @@ func (r *ServerRoom) registerDefaultEvents() {
 
 		// oneAdmin: 离开的正是自动管理员时, 移交给第一个非管理员玩家
 		// (上游触发时玩家已移出 playerGroup, 遍历的是剩余玩家, Go 侧同序)
-		if cfg.OneAdmin && p.IsAdmin && p.AutoAdmin && r.PlayerManage.PlayerGroup.Size() > 0 {
+		if !waitingroom.IsWaitingRoom() && cfg.OneAdmin && p.IsAdmin && p.AutoAdmin && r.PlayerManage.PlayerGroup.Size() > 0 {
 			if np, ok := r.PlayerManage.PlayerGroup.Find(func(x *player.Player) bool {
 				return !x.IsAdmin && !x.IsAi() && !global.NeverEnd.Load()
 			}); ok {

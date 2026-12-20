@@ -4,6 +4,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/CoreMatch/Avalon/internal/command/ex"
 	"github.com/CoreMatch/Avalon/internal/data/global"
@@ -12,9 +13,11 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/manage"
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	"github.com/CoreMatch/Avalon/internal/plugin"
 	"github.com/CoreMatch/Avalon/internal/util/isutils"
 	"github.com/CoreMatch/Avalon/internal/util/log"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 )
@@ -235,6 +238,12 @@ func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 
 	h.Register("start", "clientCommands.start", func(_ []string, param any) {
 		p := asPlayer(param)
+		if waitingroom.IsWaitingRoom() {
+			if p != nil {
+				_ = p.SendSystemMessage("Match start is disabled in the waiting room.")
+			}
+			return
+		}
 		// 开局门控 (cascadeLobby 与 clientStart 解耦, 作者拍板, 2026-11-11,
 		// DECISIONS D-26): 默认 (clientStart="") 沿用遗留语义 —— 大厅模式
 		// (CascadeLobby) 落点大厅不开局; "allow"/"deny" 显式覆盖 (见
@@ -304,12 +313,22 @@ func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 		}
 		site := atoiOr(args[0], 0) - 1
 		if kickPlayer := c.room.PlayerManage.GetPlayer(site); kickPlayer != nil {
+			if handled, _ := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
+				kickPlayer, 60*time.Second, tr("kick.you"), "", nil); handled {
+				return
+			}
 			kickPlayer.KickPlayer(tr("kick.you"), 60)
 		}
 	})
 
 	h.RegisterWith("move", "<PlayerPosition> <ToSerialNumber> <Team>", "HIDE", func(args []string, param any) {
 		p := asPlayer(param)
+		if waitingroom.IsWaitingRoom() {
+			if p != nil {
+				_ = p.SendSystemMessage("Team manipulation is disabled in the waiting room.")
+			}
+			return
+		}
 		if c.room.IsStartGame {
 			_ = p.SendSystemMessage(p.GetInput("err.startGame"))
 			return
@@ -327,6 +346,12 @@ func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 
 	h.RegisterWith("team", "<PlayerPosition> <ToTeamNumber>", "HIDE", func(args []string, param any) {
 		p := asPlayer(param)
+		if waitingroom.IsWaitingRoom() {
+			if p != nil {
+				_ = p.SendSystemMessage("Team manipulation is disabled in the waiting room.")
+			}
+			return
+		}
 		if c.room.IsStartGame {
 			_ = p.SendSystemMessage(p.GetInput("err.startGame"))
 			return
@@ -344,6 +369,12 @@ func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 
 	h.RegisterWith("am", "<on/off>", "clientCommands.am", func(args []string, param any) {
 		p := asPlayer(param)
+		if waitingroom.IsWaitingRoom() {
+			if p != nil {
+				_ = p.SendSystemMessage("Team manipulation is disabled in the waiting room.")
+			}
+			return
+		}
 		if c.room.IsStartGame {
 			_ = p.SendSystemMessage(p.GetInput("err.startGame"))
 			return
@@ -678,6 +709,15 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 			return
 		}
 		if conTg := c.findPlayer(p, args[0]); conTg != nil {
+			if handled, err := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionBan,
+				conTg, 0, "", "", nil); handled {
+				if err != nil {
+					_ = p.SendSystemMessage("Ban failed: " + err.Error())
+					return
+				}
+				_ = p.SendSystemMessage("Ban : " + args[0] + " OK")
+				return
+			}
 			c.room.EventManage.Fire(&event.PlayerBanEvent{Player: conTg})
 			_ = p.SendSystemMessage("Ban : " + args[0] + " OK")
 		}
@@ -689,6 +729,15 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 			return
 		}
 		if conTg := c.findPlayer(p, args[0]); conTg != nil {
+			if handled, err := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
+				conTg, 120*time.Second, "你被踢出服务器", "", nil); handled {
+				if err != nil {
+					_ = p.SendSystemMessage("Kick failed: " + err.Error())
+					return
+				}
+				_ = p.SendSystemMessage("Kick : " + args[0] + " OK")
+				return
+			}
 			conTg.KickPlayer("你被踢出服务器", 120)
 			_ = p.SendSystemMessage("Kick : " + args[0] + " OK")
 		}
@@ -702,6 +751,17 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 		enabled, reply := cmd.ParsePlayerToggle("allmute", args[0])
 		if reply != "" {
 			_ = p.SendSystemMessage(reply)
+			return
+		}
+		sanction := moderation.SanctionRoomUnmute
+		if enabled {
+			sanction = moderation.SanctionRoomMute
+		}
+		if handled, err := playerModeration(p, moderation.AuthorityCommand, sanction,
+			nil, 0, "", "", nil); handled {
+			if err != nil {
+				_ = p.SendSystemMessage("Mute failed: " + err.Error())
+			}
 			return
 		}
 		c.room.MuteAll = enabled

@@ -1,17 +1,53 @@
 package command
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	"github.com/CoreMatch/Avalon/internal/data/global"
 	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/manage"
 	"github.com/CoreMatch/Avalon/internal/game/player"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	"github.com/CoreMatch/Avalon/internal/util/isutils"
 	"github.com/CoreMatch/Avalon/internal/util/timeutil"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 )
+
+// consoleInitiator is the real principal behind console/server commands.
+func consoleInitiator() moderation.Initiator {
+	return moderation.Initiator{
+		ID:            "console",
+		Name:          "console",
+		Authority:     moderation.AuthorityConsole,
+		Authenticated: true,
+	}
+}
+
+// moderateWaitingRoom routes a console action through the waiting-room system
+// host. Other rooms keep their original semantics.
+func moderateWaitingRoom(sanction moderation.Sanction, target *player.Player, duration time.Duration, reason string) bool {
+	if !waitingroom.IsWaitingRoom() {
+		return false
+	}
+	req := moderation.Request{
+		Initiator:    consoleInitiator(),
+		Sanction:     sanction,
+		Scope:        moderation.ScopeLocal,
+		Duration:     duration,
+		Reason:       reason,
+		Allowed:      true,
+		TargetPlayer: target,
+	}
+	if target != nil {
+		req.Target = moderation.Target{ID: target.ConnectHexID(), Name: target.Name()}
+	}
+	_, _ = moderation.Default().Execute(context.Background(), req)
+	return true
+}
 
 // notPortable 对应"依赖游戏内核 (引擎) 且当前 helper 协议无对应操作"的命令的统一回复.
 //
@@ -127,6 +163,9 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 	})
 
 	h.Register("clearbanall", "serverCommands.clearbanall", func(_ []string, _ any) {
+		if moderateWaitingRoom(moderation.SanctionClearBans, nil, 0, "") {
+			return
+		}
 		if global.Core != nil && global.Core.Admin != nil {
 			global.Core.Admin.ClearBanAll()
 		}
@@ -137,6 +176,9 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 			return
 		}
 		if p := playerPosition(d.Session, arg[0], d.print); p != nil {
+			if moderateWaitingRoom(moderation.SanctionBan, p, 0, tr("kick.ban")) {
+				return
+			}
 			d.Session.EventManage.Fire(&event.PlayerBanEvent{Player: p})
 		}
 	})
@@ -169,6 +211,9 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 			return
 		}
 		if p := playerPosition(d.Session, arg[0], d.print); p != nil {
+			if moderateWaitingRoom(moderation.SanctionUnban, p, 0, tr("unban.yes", p.Name())) {
+				return
+			}
 			d.Session.EventManage.Fire(&event.PlayerUnBanEvent{Player: p})
 		}
 	})
@@ -176,6 +221,9 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 	h.RegisterWith("mute", "<PlayerPositionNoAI> [Time(s)]", "serverCommands.mute", func(arg []string, _ any) {
 		if p := playerPosition(d.Session, arg[0], d.print); p != nil {
 			// 上游固定 43200s (未使用可选的 Time 参数), 照搬
+			if moderateWaitingRoom(moderation.SanctionMute, p, 43200*time.Second, "") {
+				return
+			}
 			p.MuteTime = timeutil.GetTimeFutureMillis(43200 * 1000)
 		}
 	})
@@ -185,6 +233,12 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 			seconds := int64(60)
 			if len(arg) > 1 {
 				seconds = int64(atoiOr(arg[1], 60))
+			}
+			if seconds < 0 {
+				seconds = 0
+			}
+			if moderateWaitingRoom(moderation.SanctionKick, p, time.Duration(seconds)*time.Second, tr("kick.you")) {
+				return
 			}
 			p.KickTime = timeutil.GetTimeFutureMillis(seconds * 1000)
 			// 上游随后 kickPlayer(kick.you) 会再发 KICK+DISCONNECT 两连包
@@ -227,6 +281,9 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 
 	h.Register("clearmuteall", "serverCommands.clearmuteall", func(_ []string, _ any) {
 		if d.Session == nil {
+			return
+		}
+		if moderateWaitingRoom(moderation.SanctionClearMutes, nil, 0, "") {
 			return
 		}
 		d.Session.PlayerManage.PlayerGroup.EachAll(func(p *player.Player) {

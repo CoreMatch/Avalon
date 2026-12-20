@@ -10,6 +10,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/net/gameserver"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/log"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // anchorPath 把"看起来像路径"的相对路径锚到数据根目录
@@ -60,7 +61,7 @@ func attachSimulation() game.Simulation {
 		JavaPath:           anchorPath(cfg.JavaPath),
 		HelperPath:         anchorPath(cfg.GameHelperPath),
 		ExtraArgs:          cfg.GameHelperArgs,
-		WaitForLobbyEngine: cfg.CascadeHostedCreatorID != "",
+		WaitForLobbyEngine: cfg.CascadeHostedCreatorID != "" || waitingroom.SelectRole(cfg) == waitingroom.RoleWaitingRoomHost,
 	})
 	if err != nil {
 		// 与 loadLang 的策略一致: 外部依赖不可用不该让服务器起不来,

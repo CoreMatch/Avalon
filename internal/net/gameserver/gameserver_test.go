@@ -714,7 +714,7 @@ type recordingRecreator struct {
 	err       error
 }
 
-func (r *recordingRecreator) RecreateRoom(roomID string, maxPlayer int) error {
+func (r *recordingRecreator) RecreateRoom(roomID string, maxPlayer int, generation string) error {
 	r.calls++
 	r.room = roomID
 	r.maxPlayer = maxPlayer

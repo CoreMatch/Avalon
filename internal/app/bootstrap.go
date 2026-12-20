@@ -17,6 +17,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/room"
 	"github.com/CoreMatch/Avalon/internal/net"
 	"github.com/CoreMatch/Avalon/internal/net/core"
+	"github.com/CoreMatch/Avalon/internal/net/gameserver"
 	nethttp "github.com/CoreMatch/Avalon/internal/net/http"
 	"github.com/CoreMatch/Avalon/internal/net/httpapi"
 	"github.com/CoreMatch/Avalon/internal/net/uplist"
@@ -26,6 +27,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
 	"github.com/CoreMatch/Avalon/internal/util/log"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // Start 对应 Main.main 从 SystemSetProperty 到 newThreadCore(inputMonitor) 之间的全部流程
@@ -168,6 +170,21 @@ func (r *Runtime) Start() error {
 	// 连接层经 room.Default() 取单例房间, 对应上游
 	// HeadlessModuleManage.hessLoaderMap[classLoader].room 的取用路径.
 	room.SetDefault(r.Session)
+
+	// Waiting-room system actor: explicitly selected from the designated lobby
+	// and room identity before any human can be admitted. The actor never enters
+	// the player manager, engine, capacity or plugin sessions.
+	role := waitingroom.SelectRole(global.Config)
+	generation := waitingroom.NewGeneration(r.Session.RoomID, r.Session.CreatedAt)
+	r.Session.RoomGeneration = generation
+	manager := waitingroom.NewManager()
+	if role == waitingroom.RoleWaitingRoomHost {
+		manager.Configure(role, waitingroom.NewActor(role, r.Session.RoomID, generation, waitingroom.Label(global.Config)))
+	} else {
+		manager.Configure(waitingroom.RoleOrdinary, waitingroom.Actor{})
+	}
+	waitingroom.SetDefault(manager)
+	r.Session.AfterStart = func() error { return gameserver.ApplyWaitingRoomHost() }
 
 	if gyllir != nil {
 		if err := startStandaloneProjection(gyllir, r.Session); err != nil {

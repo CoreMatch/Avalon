@@ -125,6 +125,8 @@ func (s *GameSession) SetBuiltInMap(selection GameMaps) {
 type MatchConfig struct {
 	// RoomID 对应 ServerRoom.roomID
 	RoomID string
+	// Generation is the opaque room generation bound to waiting-room host presentation.
+	Generation string
 	// MapName 对应 room.maps.mapName
 	MapName string
 	// MapPlayer 对应 room.maps.mapPlayer
@@ -203,6 +205,11 @@ func SetBackend(s Simulation) {
 type GameSession struct {
 	// RoomID 对应 ServerRoom.roomID
 	RoomID string
+	// RoomGeneration is the opaque identity of this room generation (waiting host v5).
+	RoomGeneration string
+	// AfterStart runs once after the simulation accepts room creation/start.
+	// The waiting-room presentation uses it to fail closed before admission.
+	AfterStart func() error
 
 	// Simulation 驱动本局的模拟内核, 在构造时注入
 	// nil 等同于没有后端, 开局操作返回 ErrNotImplemented
@@ -287,9 +294,10 @@ func (s *GameSession) startGame(lobby bool) error {
 	s.mu.RLock()
 	maps := s.Maps
 	cfg := MatchConfig{
-		RoomID:    s.RoomID,
-		MaxPlayer: s.MaxPlayer,
-		Lobby:     lobby,
+		RoomID:     s.RoomID,
+		Generation: s.RoomGeneration,
+		MaxPlayer:  s.MaxPlayer,
+		Lobby:      lobby,
 	}
 	if maps != nil {
 		cfg.MapName = maps.MapName
@@ -321,6 +329,11 @@ func (s *GameSession) startGame(lobby bool) error {
 
 	if err := sim.Start(cfg); err != nil {
 		return err
+	}
+	if s.AfterStart != nil {
+		if err := s.AfterStart(); err != nil {
+			return err
+		}
 	}
 
 	// 大厅模式: 只建房 (room.create) 不开局, 不进入对局状态.

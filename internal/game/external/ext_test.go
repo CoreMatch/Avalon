@@ -290,7 +290,7 @@ func TestRecreateRoomIssuesRoomCreate(t *testing.T) {
 		}, reply: ok()},
 	)
 
-	if err := b.RecreateRoom("r1", 7); err != nil {
+	if err := b.RecreateRoom("r1", 7, "g1"); err != nil {
 		t.Fatalf("RecreateRoom: %v", err)
 	}
 	if b.currentRoom() != "r1" {
@@ -301,7 +301,7 @@ func TestRecreateRoomIssuesRoomCreate(t *testing.T) {
 	}
 
 	// 同一世代已持有该房间: 短路, 不重发
-	if err := b.RecreateRoom("r1", 7); err != nil {
+	if err := b.RecreateRoom("r1", 7, "g1"); err != nil {
 		t.Fatalf("RecreateRoom(重复): %v", err)
 	}
 	if creates != 1 {
@@ -346,7 +346,7 @@ func TestHelperReadyRolloverRecreatesRoom(t *testing.T) {
 			readyGens = append(readyGens, gen)
 			mu.Unlock()
 			// 上层接线 (gameserver.HelperReady) 的同款动作
-			if err := b.RecreateRoom("r1", 10); err != nil {
+			if err := b.RecreateRoom("r1", 10, "g1"); err != nil {
 				t.Errorf("RecreateRoom(gen %d): %v", gen, err)
 			}
 			recreated <- gen

@@ -9,6 +9,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/struct/list"
 	"github.com/CoreMatch/Avalon/internal/util/isutils"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // ErrNotPortable 表示该能力依赖 JVM 内核且当前 helper 协议没有对应操作,
@@ -95,7 +96,8 @@ func (m *PlayerManage) AddAbstractPlayer(con player.PlayerConnect, data *player.
 		found = player.New(con, i18n, data)
 
 		// 上游: Data.configServer.oneAdmin —— 只自动分配一个管理员
-		if global.Config.CascadeHostedCreatorID == "" && global.ConfigServer.OneAdmin {
+		// 等待室禁用自动首玩家管理员与继承；显式运营权限另行保留.
+		if !waitingroom.IsWaitingRoom() && global.Config.CascadeHostedCreatorID == "" && global.ConfigServer.OneAdmin {
 			if _, hasAutoAdmin := m.PlayerGroup.Find(func(p *player.Player) bool {
 				return p.IsAdmin && p.AutoAdmin
 			}); !hasAutoAdmin {

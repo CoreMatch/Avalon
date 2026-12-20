@@ -9,9 +9,11 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	"github.com/CoreMatch/Avalon/internal/util/jsonutil"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/util/timeutil"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // 全局槽位对应 room.SetDefault / game.SetBackend 的既有模式:
@@ -256,6 +258,24 @@ func RegisterRoomEvents(r *room.ServerRoom) {
 				return
 			}
 			if !decision.Allowed {
+				if waitingroom.IsWaitingRoom() {
+					_, err := moderation.Default().Execute(context.Background(), moderation.Request{
+						Initiator: moderation.Initiator{
+							ID: "plugin:" + decision.Plugin, Name: decision.Plugin,
+							Authority: moderation.AuthorityRule, Authenticated: true,
+						},
+						Sanction:     moderation.SanctionKick,
+						Scope:        moderation.ScopeLocal,
+						Reason:       decision.Reason,
+						Allowed:      true,
+						Target:       moderation.Target{ID: p.ConnectHexID(), Name: p.Name()},
+						TargetPlayer: p,
+					})
+					if err == nil {
+						return
+					}
+					log.Warnf("[Plugin]", "waiting-room admission kick failed: {0}", err)
+				}
 				p.KickPlayer(decision.Reason, 0)
 				return
 			}

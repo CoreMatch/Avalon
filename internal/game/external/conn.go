@@ -31,6 +31,22 @@ func (b *Backend) ConnHostedSeat(room, conn string, seat HostedSeat) error {
 	return err
 }
 
+// ConnWaitingHost configures the waiting-room system host presentation (v5).
+// It returns whether the Helper appended the native host marker row.
+func (b *Backend) ConnWaitingHost(room, role, generation, label string) (bool, error) {
+	resp, err := b.Request(&Request{
+		Op:         OpRoomWaitingHost,
+		Room:       room,
+		Role:       role,
+		Generation: generation,
+		Label:      label,
+	})
+	if err != nil {
+		return false, err
+	}
+	return resp.NativeRow != nil && *resp.NativeRow, nil
+}
+
 // ConnPacket 把客户端发来的游戏包转给游戏引擎 (对应 conn.packet)
 //
 // fire-and-forget: 与上游 netEnginePackaging.addPacket 一样不等引擎处理结果,
@@ -64,4 +80,12 @@ func DecodePlayerProfile(m *EventMessage) (*PlayerProfile, error) {
 		return nil, ErrProtocol
 	}
 	return decodePlayerProfile(m.Data)
+}
+
+// DecodeWaitingHost decodes the waiting-room system host presentation event.
+func DecodeWaitingHost(m *EventMessage) (*WaitingHostPayload, error) {
+	if m == nil {
+		return nil, ErrProtocol
+	}
+	return decodeWaitingHost(m.Data)
 }

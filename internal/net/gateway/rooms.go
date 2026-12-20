@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -10,9 +11,11 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/manage"
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	"github.com/CoreMatch/Avalon/internal/plugin"
 	"github.com/CoreMatch/Avalon/internal/util/log"
 	"github.com/CoreMatch/Avalon/internal/util/timeutil"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // 契约 "Room snapshot" (Cascade-Backend-v1.md :103-135) 与 OpenAPI
@@ -206,10 +209,35 @@ func (g *Gateway) kickPlayer(code, playerID string) error {
 	if p == nil {
 		return ErrPlayerNotFound
 	}
+	if waitingroom.IsWaitingRoom() {
+		_, err := moderation.Default().Execute(context.Background(), moderation.Request{
+			Initiator:    serviceInitiator(),
+			Sanction:     moderation.SanctionKick,
+			Scope:        moderation.ScopeLocal,
+			Duration:     60 * time.Second,
+			Reason:       "Cascade kick",
+			Allowed:      true,
+			Target:       moderation.Target{ID: p.ConnectHexID(), Name: p.Name()},
+			TargetPlayer: p,
+		})
+		if errors.Is(err, moderation.ErrStale) {
+			return ErrPlayerNotFound
+		}
+		return err
+	}
 	// 与控制台 kick 默认时长一致 (60 秒禁止重进)
 	p.KickTime = timeutil.GetTimeFutureMillis(60 * 1000)
 	p.KickPlayer("Cascade kick", 0)
 	return nil
+}
+
+func serviceInitiator() moderation.Initiator {
+	return moderation.Initiator{
+		ID:            "gateway",
+		Name:          "gateway",
+		Authority:     moderation.AuthorityService,
+		Authenticated: true,
+	}
 }
 
 // banPlayer 对应门面 POST /v1/rooms/{code}/ban: 复用 D-10 修正后的
@@ -226,6 +254,21 @@ func (g *Gateway) banPlayer(code, playerID string) error {
 	p := findPlayer(r, playerID)
 	if p == nil {
 		return ErrPlayerNotFound
+	}
+	if waitingroom.IsWaitingRoom() {
+		_, err := moderation.Default().Execute(context.Background(), moderation.Request{
+			Initiator:    serviceInitiator(),
+			Sanction:     moderation.SanctionBan,
+			Scope:        moderation.ScopeLocal,
+			Reason:       p.GetInput("kick.ban"),
+			Allowed:      true,
+			Target:       moderation.Target{ID: p.ConnectHexID(), Name: p.Name()},
+			TargetPlayer: p,
+		})
+		if errors.Is(err, moderation.ErrStale) {
+			return ErrPlayerNotFound
+		}
+		return err
 	}
 	r.EventManage.Fire(&event.PlayerBanEvent{Player: p})
 	return nil

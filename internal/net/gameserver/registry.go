@@ -12,6 +12,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/io/packet"
 	"github.com/CoreMatch/Avalon/internal/io/packettype"
 	"github.com/CoreMatch/Avalon/internal/util/log"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // HelperBackend 是连接层使用外部游戏内核的最小接口 (conn.* 三件套)
@@ -67,6 +68,7 @@ func AttachBackend(b *external.Backend) {
 		// 与上游"引擎进程消失即断开全部玩家"一致.
 		HelperExit: func(gen uint64) {
 			log.Errorf("[GameServer]", "helper generation {0} exited, dropping all game connections", gen)
+			waitingroom.Default().MarkUnavailable("")
 			disconnectAll()
 		},
 		// 新一代 helper 就绪: 在新一代上重建房间. 旧一代承载的房间随进程
@@ -79,7 +81,7 @@ func AttachBackend(b *external.Backend) {
 
 // roomRecreator helperRecreateRoom 对后端的最小依赖面 (测试注入记录型假实现)
 type roomRecreator interface {
-	RecreateRoom(roomID string, maxPlayer int) error
+	RecreateRoom(roomID string, maxPlayer int, generation string) error
 }
 
 // helperRecreateRoom 处理"新一代 helper 就绪": 把当前房间重建到新一代上.
@@ -91,11 +93,14 @@ func helperRecreateRoom(b roomRecreator, gen uint64) {
 	if r == nil {
 		return
 	}
-	if err := b.RecreateRoom(r.RoomID, r.MaxPlayer); err != nil {
+	if err := b.RecreateRoom(r.RoomID, r.MaxPlayer, r.RoomGeneration); err != nil {
 		log.Errorf("[GameServer]", "recreate room for helper generation {0} failed: {1}", gen, err)
 		return
 	}
 	log.Infof("[GameServer]", "helper generation {0} ready, room {1} recreated", gen, r.RoomID)
+	if err := ApplyWaitingRoomHost(); err != nil {
+		log.Errorf("[GameServer]", "reapply waiting host presentation for helper generation {0}: {1}", gen, err)
+	}
 }
 
 // handleHelperEvent 处理引擎发来的玩家事件
@@ -175,7 +180,12 @@ func handleHelperEvent(ev *external.EventMessage) {
 					dd.Index = *profile.Position
 				}
 			})
+			if waitingroom.LabelReserved(profile.Name) {
+				g.Player().KickPlayer(g.Player().GetInput("kick.reservedName"), 0)
+			}
 		}
+	case external.EventWaitingHost:
+		handleWaitingHostEvent(ev)
 	}
 }
 

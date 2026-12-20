@@ -15,6 +15,7 @@ import (
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	"github.com/CoreMatch/Avalon/internal/util/file/plugindata"
 	"github.com/CoreMatch/Avalon/internal/util/log"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // wireHostedOutbox 把托管子进程的持久 outbox 接到长寿侧 (父 hub).
@@ -189,7 +190,9 @@ func helperReadyProbe() func() bool {
 		return nil
 	}
 	if eb, ok := game.Backend.(*external.Backend); ok {
-		return eb.Ready
+		return func() bool {
+			return eb.Ready() && waitingroom.Ready()
+		}
 	}
 	return func() bool { return false }
 }

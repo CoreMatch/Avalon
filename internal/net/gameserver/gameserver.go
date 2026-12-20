@@ -493,6 +493,11 @@ func (g *GameVersionServer) ReceiveChat(p *packet.Packet) {
 		p.Status = control.STOPPED
 		return
 	}
+	if waitingRoomQuickAction(message) {
+		p.Status = control.STOPPED
+		_ = pl.SendSystemMessage("Room controls are unavailable in the waiting room.")
+		return
+	}
 	if strings.HasPrefix(message, "/") {
 		p.Status = control.STOPPED
 		response := g.room.ClientHandler.HandlePlayerSlash(message, pl)

@@ -208,6 +208,13 @@ func (a *Administration) IsIP24Banned(ip24 string) bool {
 	return containsString(a.BannedIP24, ip24)
 }
 
+// IsIPBanned reports whether the exact trusted address is banned.
+func (a *Administration) IsIPBanned(ip string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return containsString(a.BannedIPs, ip)
+}
+
 // BanUUID 加入 UUID 黑名单
 func (a *Administration) BanUUID(uuid string) {
 	a.mu.Lock()
