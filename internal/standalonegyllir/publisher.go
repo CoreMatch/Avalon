@@ -245,16 +245,27 @@ func (p *Publisher) saveLocked() error {
 	return os.Rename(name, p.statePath)
 }
 
-func (p *Publisher) initialGeneration(observed RoomObservation) string {
-	if p.state.LobbyGeneration == "" && observed.Generation != "" {
-		p.state.LobbyGeneration = observed.Generation
+func (p *Publisher) syncGeneration(observed RoomObservation) string {
+	current := p.state.LobbyGeneration
+	candidate := observed.Generation
+	if !validGenerationText(candidate) {
+		candidate = ""
+	}
+	if candidate != "" && candidate != current {
+		p.state.LobbyGeneration = candidate
+		_ = p.saveLocked()
+		return candidate
+	}
+	if current == "" {
+		if candidate != "" {
+			current = candidate
+		} else {
+			current = newDestinationID()
+		}
+		p.state.LobbyGeneration = current
 		_ = p.saveLocked()
 	}
-	if p.state.LobbyGeneration == "" {
-		p.state.LobbyGeneration = newDestinationID()
-		_ = p.saveLocked()
-	}
-	return p.state.LobbyGeneration
+	return current
 }
 
 var errPublisherConflict = errors.New("standalone Gyllir: writer conflict")
@@ -496,17 +507,14 @@ func directoryLabel(label string) string {
 func (p *Publisher) Run(ctx context.Context) {
 	ticker := time.NewTicker(heartbeatInterval)
 	defer ticker.Stop()
-	var generation string
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 		observed := p.observe()
-		if generation == "" {
-			p.stateMu.Lock()
-			generation = p.initialGeneration(observed)
-			p.stateMu.Unlock()
-		}
+		p.stateMu.Lock()
+		generation := p.syncGeneration(observed)
+		p.stateMu.Unlock()
 		p.publishRoomIdentity(generation)
 		if !p.isRegistered() || p.deadlineExpired() {
 			p.markUnregistered()
