@@ -15,10 +15,12 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
 	"github.com/CoreMatch/Avalon/internal/io/packet"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	"github.com/CoreMatch/Avalon/internal/plugin"
 	"github.com/CoreMatch/Avalon/internal/plugin/plugintest"
 	"github.com/CoreMatch/Avalon/internal/util/file"
 	cmd "github.com/CoreMatch/Avalon/internal/util/game/command"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // clientConn 记录发给玩家的系统消息 (客户端命令的反馈都走 sendSystemMessage)
@@ -653,5 +655,38 @@ func TestClientMapSwitchConsecutive(t *testing.T) {
 	h.HandleMessageWith("/map DEF", ps[0])
 	if r.Maps.MapType != game.DefaultMap {
 		t.Fatalf("DEF 应切回默认图: %v", r.Maps.MapType)
+	}
+}
+
+func TestClientDeniedModerationIsAudited(t *testing.T) {
+	h, r, ps, cs := setupClientCommands(t, 2)
+	oldWaiting, oldModeration := waitingroom.Default(), moderation.Default()
+	manager := waitingroom.NewManager()
+	generation := waitingroom.NewGeneration(r.RoomID, r.CreatedAt)
+	r.RoomGeneration = generation
+	manager.Configure(waitingroom.RoleWaitingRoomHost,
+		waitingroom.NewActor(waitingroom.RoleWaitingRoomHost, r.RoomID, generation, waitingroom.DefaultLabelEN))
+	waitingroom.SetDefault(manager)
+	moderation.SetDefault(moderation.NewManager())
+	t.Cleanup(func() {
+		waitingroom.SetDefault(oldWaiting)
+		moderation.SetDefault(oldModeration)
+	})
+
+	ps[0].IsAdmin = false
+	h.HandleMessageWith("/kick 2", ps[0])
+	if !strings.Contains(cs[0].text(), "err.noAdmin") {
+		t.Fatalf("denied player command did not report err.noAdmin: %q", cs[0].text())
+	}
+	reader, _ := moderation.NewReader("console")
+	records, err := moderation.Default().Audit(reader)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("audit records = %#v, %v", records, err)
+	}
+	got := records[0]
+	if got.Result != moderation.OutcomeDenied || got.Authority != moderation.AuthorityCommand ||
+		got.Initiator.ID != ps[0].ConnectHexID() || got.Target.ID != ps[1].ConnectHexID() ||
+		got.ExecutorName != waitingroom.DefaultLabelEN {
+		t.Fatalf("denied command audit = %#v", got)
 	}
 }

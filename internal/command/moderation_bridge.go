@@ -12,7 +12,7 @@ import (
 // playerModeration routes a player-issued action through the waiting-room
 // system host. The initiator is always the real authenticated player; the
 // system host is only the executor. Other rooms keep their original path.
-func playerModeration(initiator *player.Player, authority moderation.Authority, sanction moderation.Sanction, target *player.Player, duration time.Duration, reason, publicReason string, broadcast *bool) (bool, error) {
+func playerModeration(initiator *player.Player, authority moderation.Authority, sanction moderation.Sanction, target *player.Player, duration time.Duration, reason, publicReason string, broadcast *bool, allowed bool) (bool, error) {
 	if !waitingroom.IsWaitingRoom() {
 		return false, nil
 	}
@@ -32,7 +32,7 @@ func playerModeration(initiator *player.Player, authority moderation.Authority, 
 		Reason:       reason,
 		PublicReason: publicReason,
 		Broadcast:    broadcast,
-		Allowed:      true,
+		Allowed:      allowed,
 	}
 	if target != nil {
 		req.Target = moderation.Target{ID: target.ConnectHexID(), Name: target.Name()}

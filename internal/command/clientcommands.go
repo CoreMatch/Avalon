@@ -125,6 +125,13 @@ func (c *clientCommands) findPlayer(p *player.Player, findIn string) *player.Pla
 	return conTg
 }
 
+func moderationLookupPosition(r *room.ServerRoom, value string) *player.Player {
+	if r == nil || isutils.NotIsNumeric(value) {
+		return nil
+	}
+	return r.PlayerManage.GetPlayer(atoiOr(value, 0) - 1)
+}
+
 // registerGameCoreCommand 对应 ClientCommands.registerGameCoreCommand
 func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 	h.RegisterWith("credits", "<money>", "HIDE", func(args []string, param any) {
@@ -304,21 +311,30 @@ func (c *clientCommands) registerGameCoreCommand(h *cmd.Handler) {
 			_ = p.SendSystemMessage(p.GetInput("err.startGame"))
 			return
 		}
-		if !c.isAdmin(p) {
-			return
-		}
 		if isutils.NotIsNumeric(args[0]) {
-			_ = p.SendSystemMessage(p.GetInput("err.noNumber"))
+			if c.isAdmin(p) {
+				_ = p.SendSystemMessage(p.GetInput("err.noNumber"))
+			}
 			return
 		}
 		site := atoiOr(args[0], 0) - 1
-		if kickPlayer := c.room.PlayerManage.GetPlayer(site); kickPlayer != nil {
-			if handled, _ := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
-				kickPlayer, 60*time.Second, tr("kick.you"), "", nil); handled {
-				return
-			}
-			kickPlayer.KickPlayer(tr("kick.you"), 60)
+		kickPlayer := c.room.PlayerManage.GetPlayer(site)
+		if kickPlayer == nil {
+			return
 		}
+		if !c.isAdmin(p) {
+			if waitingroom.IsWaitingRoom() {
+				_, _ = playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
+					kickPlayer, 60*time.Second, tr("kick.you"), "", nil, false)
+				_ = p.SendSystemMessage(p.GetInput("err.noAdmin"))
+			}
+			return
+		}
+		if handled, _ := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
+			kickPlayer, 60*time.Second, tr("kick.you"), "", nil, true); handled {
+			return
+		}
+		kickPlayer.KickPlayer(tr("kick.you"), 60)
 	})
 
 	h.RegisterWith("move", "<PlayerPosition> <ToSerialNumber> <Team>", "HIDE", func(args []string, param any) {
@@ -706,11 +722,17 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 	h.RegisterWith("ban", "<Name/Position>", "serverCommands.ban", func(args []string, param any) {
 		p := asPlayer(param)
 		if !c.isAdmin(p) {
+			if waitingroom.IsWaitingRoom() {
+				target := moderationLookupPosition(c.room, args[0])
+				_, _ = playerModeration(p, moderation.AuthorityCommand, moderation.SanctionBan,
+					target, 0, "", "", nil, false)
+				_ = p.SendSystemMessage(p.GetInput("err.noAdmin"))
+			}
 			return
 		}
 		if conTg := c.findPlayer(p, args[0]); conTg != nil {
 			if handled, err := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionBan,
-				conTg, 0, "", "", nil); handled {
+				conTg, 0, "", "", nil, true); handled {
 				if err != nil {
 					_ = p.SendSystemMessage("Ban failed: " + err.Error())
 					return
@@ -726,11 +748,17 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 	h.RegisterWith("kickx", "<Name/Position>", "#Kick Player", func(args []string, param any) {
 		p := asPlayer(param)
 		if !c.isAdmin(p) {
+			if waitingroom.IsWaitingRoom() {
+				target := moderationLookupPosition(c.room, args[0])
+				_, _ = playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
+					target, 120*time.Second, "你被踢出服务器", "", nil, false)
+				_ = p.SendSystemMessage(p.GetInput("err.noAdmin"))
+			}
 			return
 		}
 		if conTg := c.findPlayer(p, args[0]); conTg != nil {
 			if handled, err := playerModeration(p, moderation.AuthorityCommand, moderation.SanctionKick,
-				conTg, 120*time.Second, "你被踢出服务器", "", nil); handled {
+				conTg, 120*time.Second, "你被踢出服务器", "", nil, true); handled {
 				if err != nil {
 					_ = p.SendSystemMessage("Kick failed: " + err.Error())
 					return
@@ -745,20 +773,26 @@ func (c *clientCommands) registerGameCustomCommand(h *cmd.Handler) {
 
 	h.RegisterWith("allmute", "<on/off>", "#Mute All", func(args []string, param any) {
 		p := asPlayer(param)
-		if !c.isAdmin(p) {
-			return
-		}
 		enabled, reply := cmd.ParsePlayerToggle("allmute", args[0])
 		if reply != "" {
-			_ = p.SendSystemMessage(reply)
+			if c.isAdmin(p) {
+				_ = p.SendSystemMessage(reply)
+			}
 			return
 		}
 		sanction := moderation.SanctionRoomUnmute
 		if enabled {
 			sanction = moderation.SanctionRoomMute
 		}
+		if !c.isAdmin(p) {
+			if waitingroom.IsWaitingRoom() {
+				_, _ = playerModeration(p, moderation.AuthorityCommand, sanction, nil, 0, "", "", nil, false)
+				_ = p.SendSystemMessage(p.GetInput("err.noAdmin"))
+			}
+			return
+		}
 		if handled, err := playerModeration(p, moderation.AuthorityCommand, sanction,
-			nil, 0, "", "", nil); handled {
+			nil, 0, "", "", nil, true); handled {
 			if err != nil {
 				_ = p.SendSystemMessage("Mute failed: " + err.Error())
 			}

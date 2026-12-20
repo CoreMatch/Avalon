@@ -14,7 +14,9 @@ import (
 	"github.com/CoreMatch/Avalon/internal/game/event"
 	"github.com/CoreMatch/Avalon/internal/game/player"
 	"github.com/CoreMatch/Avalon/internal/game/room"
+	"github.com/CoreMatch/Avalon/internal/moderation"
 	"github.com/CoreMatch/Avalon/internal/util/jsonutil"
+	"github.com/CoreMatch/Avalon/internal/waitingroom"
 )
 
 // --- connection.new: 连接级准入 (仅否决档, 须授权) ---
@@ -544,5 +546,71 @@ func TestPlayerKickedNoHubIsNoop(t *testing.T) {
 
 	if len(con.kickReasons()) != 1 || con.kickReasons()[0] != "maintenance" {
 		t.Fatalf("无 hub 时踢出应照常: %v", con.kickReasons())
+	}
+}
+
+// TestWaitingRoomJoinVetoUsesPluginAuthority exercises the wait-room moderation
+// path: a plugin veto becomes a system-host kick whose restricted audit keeps
+// the real plugin initiator and the plugin authority.
+func TestWaitingRoomJoinVetoUsesPluginAuthority(t *testing.T) {
+	isolateBase(t)
+	withV2Globals(t)
+
+	oldWaiting, oldModeration := waitingroom.Default(), moderation.Default()
+	manager := waitingroom.NewManager()
+	moderation.SetDefault(moderation.NewManager())
+	t.Cleanup(func() {
+		waitingroom.SetDefault(oldWaiting)
+		moderation.SetDefault(oldModeration)
+	})
+
+	fake := newFakePlugin(t)
+	fake.setManifest(v2TestManifest(EventPlayerJoin), nil)
+	observeAckHandlers(fake)
+	fake.setHandler(EventPlayerJoin, func(_ []byte) (int, []byte) {
+		return http.StatusOK, []byte(`{"allowed":false,"reason":"ban-evasion"}`)
+	})
+	entry := entryFor("gate", fake, hex.EncodeToString(fake.secret))
+	entry.VetoEvents = []string{EventPlayerJoin}
+	hub := loadTestHub(t, configWith(entry))
+	r := wireRoom(t, hub)
+	room.SetDefault(r)
+	t.Cleanup(func() { room.SetDefault(nil) })
+	gen := waitingroom.NewGeneration(r.RoomID, r.CreatedAt)
+	r.RoomGeneration = gen
+	manager.Configure(waitingroom.RoleWaitingRoomHost,
+		waitingroom.NewActor(waitingroom.RoleWaitingRoomHost, r.RoomID, gen, waitingroom.DefaultLabelEN))
+	waitingroom.SetDefault(manager)
+
+	con := &wireConn{}
+	data := player.NewData()
+	data.Apply(func(d *player.Data) {
+		d.Name = "mallory"
+		d.ConnectHexID = "beef01"
+	})
+	p := r.PlayerManage.AddAbstractPlayer(con, data, nil)
+	p.SetPosition(1)
+	r.EventManage.Fire(&event.PlayerJoinEvent{Player: p})
+
+	reader, _ := moderation.NewReader("console")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		records, err := moderation.Default().Audit(reader)
+		if err == nil && len(records) == 1 {
+			got := records[0]
+			if got.Authority != moderation.AuthorityPlugin || got.Initiator.ID != "plugin:gate" ||
+				got.ExecutorName != waitingroom.DefaultLabelEN || got.Sanction != moderation.SanctionKick ||
+				got.Result != moderation.OutcomeApplied || got.Reason != "gate: ban-evasion" {
+				t.Fatalf("plugin veto audit = %#v", got)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for plugin veto audit: %#v, %v", records, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if kicks := con.kickReasons(); len(kicks) != 1 || kicks[0] != "System host: gate: ban-evasion" {
+		t.Fatalf("waiting-room plugin veto kick = %#v", kicks)
 	}
 }

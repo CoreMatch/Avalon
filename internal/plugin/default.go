@@ -262,7 +262,7 @@ func RegisterRoomEvents(r *room.ServerRoom) {
 					_, err := moderation.Default().Execute(context.Background(), moderation.Request{
 						Initiator: moderation.Initiator{
 							ID: "plugin:" + decision.Plugin, Name: decision.Plugin,
-							Authority: moderation.AuthorityRule, Authenticated: true,
+							Authority: moderation.AuthorityPlugin, Authenticated: true,
 						},
 						Sanction:     moderation.SanctionKick,
 						Scope:        moderation.ScopeLocal,

@@ -206,23 +206,27 @@ func registerServerPlayerCommand(h *cmd.Handler, d *Deps) {
 	// Restricted operator read path for the waiting-room moderation audit.
 	// This command is server-only; the reader enforces the operator role
 	// independently of the command transport.
-	h.Register("audit", "serverCommands.audit", func(_ []string, _ any) {
+	h.Register("audit", "serverCommands.audit", func(_ []string, param any) {
+		out := d.print
+		if reply, ok := param.(func(string)); ok && reply != nil {
+			out = reply
+		}
 		reader, err := moderation.NewReader("console")
 		if err != nil {
-			d.print("Audit denied")
+			out("Audit denied")
 			return
 		}
 		records, err := moderation.Default().Audit(reader)
 		if err != nil {
-			d.printf("Audit failed: {0}", err)
+			out("Audit failed: " + err.Error())
 			return
 		}
 		encoded, err := json.Marshal(records)
 		if err != nil {
-			d.printf("Audit failed: {0}", err)
+			out("Audit failed: " + err.Error())
 			return
 		}
-		d.print(string(encoded))
+		out(string(encoded))
 	})
 
 	h.RegisterWith("ban", "<PlayerPositionNoAI>", "serverCommands.ban", func(arg []string, _ any) {
